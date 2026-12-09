@@ -1200,6 +1200,10 @@ class GrafsisStore {
   }
 
   showInoperableNoticeIfNeeded(errMsg = '') {
+    const formattedErr = /failed to fetch/i.test(String(errMsg))
+      ? `${errMsg} — Host Supabase não encontrado (DNS/NXDOMAIN). O projeto pode estar PAUSADO (inatividade > 7 dias no plano Free) ou excluído no painel supabase.com/dashboard.`
+      : (errMsg || 'Projeto Supabase pausado ou inacessível (Timeout / 522 / Network Error)');
+
     let overlay = document.getElementById('offline-blocking-overlay');
     if (!overlay) {
       overlay = document.createElement('div');
@@ -1226,12 +1230,12 @@ class GrafsisStore {
               <span>🔍 Diagnóstico Técnico:</span>
             </div>
             <p id="inoperable-err-msg" class="text-[11px] font-mono text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 p-2 rounded-lg border border-rose-200 dark:border-rose-800 break-all">
-              ${window.escapeHtml(errMsg || 'Projeto Supabase pausado ou inacessível (Timeout / 522 / Network Error)')}
+              ${window.escapeHtml(formattedErr)}
             </p>
             <ul class="list-disc list-inside text-slate-600 dark:text-slate-400 space-y-1 text-[11px] pt-1">
-              <li>Verifique no painel do Supabase se o projeto está <strong>pausado</strong> e reative-o.</li>
+              <li>Acesse <strong>supabase.com/dashboard</strong>, verifique se o projeto está <strong>pausado</strong> e clique em <strong>Restore / Resume</strong>.</li>
               <li>Verifique sua conexão com a internet.</li>
-              <li>Acesse as Configurações caso precise atualizar a URL ou Anon Key.</li>
+              <li>Acesse as Configurações caso precise atualizar a URL ou Anon Key de um novo projeto.</li>
             </ul>
           </div>
           <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
@@ -1248,8 +1252,13 @@ class GrafsisStore {
       document.body.appendChild(overlay);
     } else {
       const errEl = document.getElementById('inoperable-err-msg');
-      if (errEl && errMsg) {
-        errEl.textContent = errMsg;
+      if (errEl) {
+        errEl.textContent = formattedErr;
+      }
+      const retryBtn = document.getElementById('inoperable-retry-btn');
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg> Tentar Reconectar Agora`;
       }
     }
   }
@@ -1343,6 +1352,11 @@ class GrafsisStore {
       
       const isOnline = await this.checkCloudHealth(true);
       if (!isOnline) {
+        const retryBtn = document.getElementById('inoperable-retry-btn');
+        if (retryBtn) {
+          retryBtn.disabled = false;
+          retryBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg> Tentar Reconectar Agora`;
+        }
         if (badge) {
           badge.innerHTML = `
             <button onclick="window.store.handleManualSyncClick()" type="button" class="w-full h-10 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black bg-rose-600 text-white shadow-sm border border-rose-700">
@@ -1427,6 +1441,19 @@ class GrafsisStore {
         settingsBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-sm bg-rose-600 text-white border border-rose-500';
         settingsBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-white"></span><span>desconectado</span>';
       }
+    }
+
+    const statusIndicator = document.getElementById('settings-status-indicator');
+    if (statusIndicator) {
+      statusIndicator.innerHTML = connected
+        ? `<span class="px-3 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 rounded-full border border-emerald-300 flex items-center gap-1.5 shadow-sm"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Cloud Sincronizada & Ativa</span>`
+        : `<span class="px-3 py-1 text-xs font-bold text-rose-700 bg-rose-50 rounded-full border border-rose-300 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Desconectado / Projeto Pausado ou Inacessível</span>`;
+    }
+
+    const masterPill = document.getElementById('settings-master-status-pill');
+    if (masterPill) {
+      masterPill.className = `px-2 py-0.5 rounded-full text-[10px] font-black flex items-center gap-1 ${connected ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-rose-500/20 text-rose-300 border border-rose-400/30'}`;
+      masterPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}"></span> ${connected ? 'Sistema 100% Operacional' : 'Banco Cloud Desconectado'}`;
     }
   }
 

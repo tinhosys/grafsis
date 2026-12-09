@@ -74,7 +74,7 @@
       flex-shrink: 0 !important;
     }
   </style>
-  <link rel="stylesheet" href="css/styles.css?v=4.9.8">
+  <link rel="stylesheet" href="css/styles.css?v=1.001">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -90,7 +90,7 @@
     <header class="w-full bg-white dark:bg-[#0c1527] border-b border-slate-200/90 dark:border-slate-800 h-20 flex items-center justify-between px-4 sm:px-6 z-30 shrink-0 shadow-sm no-print">
       
       <!-- Lado Esquerdo: Marca / Logo Nuvem Grafsis e Navegação Superior -->
-      <div class="flex items-center gap-4 lg:gap-8 h-full">
+      <div class="flex items-center gap-3 lg:gap-5 h-full">
         <!-- Toggle Menu Mobile -->
         <button class="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded-xl" onclick="app.toggleMobileSidebar()">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
@@ -126,6 +126,12 @@
           <span id="header-company-name-text" class="hidden"></span>
           <span id="header-company-subtext" class="hidden"></span>
         </div>
+
+        <!-- Controle de Versão no Cabeçalho (ao lado da logo e antes de + Novo Pedido) -->
+        <button type="button" id="header-version-badge" onclick="app.openVersionModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-700 dark:text-sky-300 border border-slate-200 dark:border-slate-700 text-[11px] font-mono font-extrabold tracking-tight shadow-xs transition cursor-pointer select-none shrink-0" title="Controle de Versão do GRAFSIS - Clique para ver notas">
+          <span class="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-sky-400"></span>
+          <span class="grafsis-version-label">v1.001</span>
+        </button>
 
         <!-- GRUPO 1: Botão de Destaque no topo esquerdo: + Novo Pedido -->
         <div class="flex items-center">
@@ -270,7 +276,7 @@
             </button>
             <button onclick="app.openVersionModal(); app.toggleUserMenu();" class="w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2">
               <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-              Notas de Versão (v4.9.9.9)
+              Notas de Versão (v1.001)
             </button>
             <div class="border-t border-slate-100 my-1"></div>
             <button onclick="authModule.logout()" class="w-full px-4 py-2 text-left text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2">
@@ -393,7 +399,7 @@
             <span>Supabase Cloud Sync</span>
             <span>&bull;</span>
             <button onclick="app.openVersionModal()" class="text-blue-600 hover:underline font-semibold" id="footer-version-btn">
-              Versão 4.9.9.4 (Ver Notas)
+              Versão v1.001 (Ver Notas)
             </button>
           </div>
         </footer>
@@ -558,6 +564,15 @@
             <div class="text-slate-400 group-hover:text-emerald-600 transition">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
             </div>
+          </div>
+
+          <!-- Controle de Versão na Tela de Login (abaixo do Suporte WhatsApp) -->
+          <div class="mt-3 flex justify-center">
+            <button type="button" id="login-version-badge" onclick="app.openVersionModal()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-slate-700 text-[11px] font-mono font-bold tracking-wide transition cursor-pointer select-none" title="Versão atual do GRAFSIS - Clique para ver notas de versão">
+              <span class="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-sky-400"></span>
+              <span>Versão</span>
+              <span class="grafsis-version-label text-blue-600 dark:text-sky-400 font-extrabold">v1.001</span>
+            </button>
           </div>
         </div>
 
@@ -862,11 +877,11 @@
   </div>
 
   <!-- Modal de Controle de Versão & Changelog -->
-  <div id="version-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="version-modal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100">
       <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
         <div class="flex items-center gap-2">
-          <span class="text-xs font-black px-2.5 py-1 bg-blue-600 text-white rounded-lg">v4.9.9.9</span>
+          <span class="text-xs font-black px-2.5 py-1 bg-blue-600 text-white rounded-lg grafsis-version-label">v1.001</span>
           <h3 class="text-base font-bold text-slate-800">Controle de Versão do GRAFSIS</h3>
         </div>
         <button onclick="app.closeVersionModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
@@ -874,8 +889,18 @@
       <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto text-sm text-slate-600">
         <div>
           <div class="flex items-center justify-between mb-1">
-            <h4 class="font-bold text-slate-800">Versão 4.9.9.9 (Atual)</h4>
-            <span class="text-xs text-blue-600 font-bold">Estabilidade de Serviços, Cache-Busting & Recarga Total</span>
+            <h4 class="font-bold text-slate-800">Versão v1.001 (Atual - Contagem Inicial)</h4>
+            <span class="text-xs text-blue-600 font-bold">Controle de Versão Visível & Diagnóstico Cloud</span>
+          </div>
+          <ul class="list-disc list-inside space-y-1 text-xs text-slate-600">
+            <li><strong>Controle de Versão Unificado (v1.001):</strong> Nova numeração oficial iniciada em <code>v1.001</code>, exibida no cabeçalho principal (ao lado do logo) e na tela de login (abaixo do suporte WhatsApp).</li>
+            <li><strong>Status Real do Banco Cloud (Supabase):</strong> Correção dos indicadores de status no Painel Master e Configurações para refletir fielmente o estado real da conexão (<code>cloudConnected</code>), além de reabilitação automática do botão de reconexão.</li>
+          </ul>
+        </div>
+        <div class="border-t border-slate-100 pt-3">
+          <div class="flex items-center justify-between mb-1">
+            <h4 class="font-bold text-slate-800">Versão 4.9.9.9 (Legado)</h4>
+            <span class="text-xs text-slate-400 font-bold">Estabilidade de Serviços, Cache-Busting & Recarga Total</span>
           </div>
           <ul class="list-disc list-inside space-y-1 text-xs text-slate-600">
             <li><strong>Recarga e Atualização de Recursos:</strong> Cache-busting atualizado para v4.9.9.9 em todos os módulos principais do sistema.</li>
@@ -1158,18 +1183,18 @@
     </div>
   </div>
 
-  <!-- Scripts da Aplicação (Cache-busting v4.9.9.9.1) -->
-  <script src="js/config.js?v=4.9.9.9.1"></script>
-  <script src="js/auth.js?v=4.9.9.9.1"></script>
-  <script src="js/store.js?v=4.9.9.9.1"></script>
-  <script src="js/clients.js?v=4.9.9.9.1"></script>
-  <script src="js/suppliers.js?v=4.9.9.9.1"></script>
-  <script src="js/products.js?v=4.9.9.9.1"></script>
-  <script src="js/sales.js?v=4.9.9.9.1"></script>
-  <script src="js/production.js?v=4.9.9.9.1"></script>
-  <script src="js/finance.js?v=4.9.9.9.1"></script>
-  <script src="js/mercadopago.js?v=4.9.9.9.1"></script>
-  <script src="js/newsticker.js?v=4.9.9.9.1"></script>
-  <script src="js/app.js?v=4.9.9.9.1"></script>
+  <!-- Scripts da Aplicação (Cache-busting v1.001) -->
+  <script src="js/config.js?v=1.001"></script>
+  <script src="js/auth.js?v=1.001"></script>
+  <script src="js/store.js?v=1.001"></script>
+  <script src="js/clients.js?v=1.001"></script>
+  <script src="js/suppliers.js?v=1.001"></script>
+  <script src="js/products.js?v=1.001"></script>
+  <script src="js/sales.js?v=1.001"></script>
+  <script src="js/production.js?v=1.001"></script>
+  <script src="js/finance.js?v=1.001"></script>
+  <script src="js/mercadopago.js?v=1.001"></script>
+  <script src="js/newsticker.js?v=1.001"></script>
+  <script src="js/app.js?v=1.001"></script>
 </body>
 </html>

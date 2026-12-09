@@ -329,6 +329,7 @@ window.app = {
 
   init() {
     this.initTheme();
+    this.updateVersionDisplay();
 
     // Listener global de hashchange (para transição limpa entre portal público e aplicação)
     if (!this._hashListenerAttached) {
@@ -507,21 +508,26 @@ window.app = {
   },
 
   updateVersionDisplay() {
-    const version = window.GRAFSIS_CONFIG?.VERSION || '4.9.9.4';
+    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.001').trim();
+    const versionTag = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`;
+
+    document.querySelectorAll('.grafsis-version-label').forEach(el => {
+      el.textContent = versionTag;
+    });
+
     const footerBtn = document.getElementById('footer-version-btn');
     if (footerBtn) {
-      footerBtn.textContent = `Versão ${version} (Ver Notas)`;
+      footerBtn.textContent = `Versão ${versionTag} (Ver Notas)`;
     }
-    const headerBtn = document.querySelector('button[onclick*="openVersionModal"]');
-    if (headerBtn) {
-      const textSpan = headerBtn.querySelector('span') || headerBtn;
-      if (headerBtn.innerHTML.includes('Notas de Versão')) {
-        headerBtn.innerHTML = headerBtn.innerHTML.replace(/Notas de Versão\s*\([^)]*\)/, `Notas de Versão (v${version})`);
+    const menuBtns = document.querySelectorAll('button[onclick*="openVersionModal"]');
+    menuBtns.forEach(btn => {
+      if (btn.innerHTML.includes('Notas de Versão')) {
+        btn.innerHTML = btn.innerHTML.replace(/Notas de Versão\s*\([^)]*\)/, `Notas de Versão (${versionTag})`);
       }
-    }
+    });
     const modalBadge = document.querySelector('#version-modal .bg-blue-600.text-white');
     if (modalBadge) {
-      modalBadge.textContent = `v${version}`;
+      modalBadge.textContent = versionTag;
     }
   },
 
@@ -2364,8 +2370,8 @@ window.app = {
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/20 text-blue-300 border border-blue-400/30">
                   Painel do Administrador Geral
                 </span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Sistema 100% Operacional
+                <span id="settings-master-status-pill" class="px-2 py-0.5 rounded-full text-[10px] font-black flex items-center gap-1 ${window.store?.cloudConnected ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-rose-500/20 text-rose-300 border border-rose-400/30'}">
+                  <span class="w-1.5 h-1.5 rounded-full ${window.store?.cloudConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}"></span> ${window.store?.cloudConnected ? 'Sistema 100% Operacional' : 'Banco Cloud Desconectado'}
                 </span>
               </div>
               <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2">
@@ -2468,13 +2474,13 @@ window.app = {
                 </p>
               </div>
               <div id="settings-status-indicator">
-                ${window.store?.supabaseClient ? `
+                ${window.store?.cloudConnected ? `
                   <span class="px-3 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 rounded-full border border-emerald-300 flex items-center gap-1.5 shadow-sm">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Cloud Sincronizada & Ativa
                   </span>
                 ` : `
-                  <span class="px-3 py-1 text-xs font-bold text-amber-700 bg-amber-50 rounded-full border border-amber-300 flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-amber-500"></span> Conexão Pendente / Armazenamento Local
+                  <span class="px-3 py-1 text-xs font-bold text-rose-700 bg-rose-50 rounded-full border border-rose-300 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span> Desconectado / Projeto Pausado ou Inacessível
                   </span>
                 `}
               </div>
