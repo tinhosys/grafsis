@@ -1,0 +1,52 @@
+name: Supabase Keep-Alive (GRAFSIS)
+
+on:
+  schedule:
+    # Executa automaticamente a cada 4 dias às 12:00 UTC (08:00 horário de Porto Velho / 09:00 Brasília)
+    - cron: '0 12 */4 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositório
+        uses: actions/checkout@v4
+
+      - name: Executar consulta leve no Supabase (Keep-Alive)
+        env:
+          SECRET_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SECRET_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          # Usa Secrets do GitHub se configurados; caso contrário, lê automaticamente de js/config.js
+          SUPABASE_URL="${SECRET_SUPABASE_URL:-$(grep -oP "DEFAULT_SUPABASE_URL:\s*'\K[^']+" js/config.js)}"
+          SUPABASE_KEY="${SECRET_SUPABASE_ANON_KEY:-$(grep -oP "DEFAULT_SUPABASE_KEY:\s*'\K[^']+" js/config.js)}"
+
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "❌ Erro: URL ou Anon Key do Supabase não encontradas."
+            exit 1
+          fi
+
+          ENDPOINT="${SUPABASE_URL%/}/rest/v1/clientes?select=id&limit=1"
+          echo "🔄 Enviando consulta leve (keep-alive) para: ${SUPABASE_URL%/}/rest/v1/clientes"
+
+          HTTP_STATUS=$(curl -sS -o /tmp/supabase_resp.txt -w "%{http_code}" --max-time 25 \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H "Accept: application/json" \
+            "$ENDPOINT")
+
+          echo "📡 HTTP Status: ${HTTP_STATUS}"
+
+          if [ "$HTTP_STATUS" -eq 200 ] || [ "$HTTP_STATUS" -eq 206 ]; then
+            echo "✅ Keep-alive concluído com sucesso! Banco Supabase ativo."
+          else
+            echo "❌ Falha no keep-alive (HTTP ${HTTP_STATUS}):"
+            cat /tmp/supabase_resp.txt || true
+            exit 1
+          fi
