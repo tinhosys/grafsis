@@ -3620,13 +3620,14 @@ window.app = {
 
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
               <span class="font-mono text-[11px] text-slate-600 truncate" id="portal-link-preview">
-                https://tinhosys.github.io/grafsis/#aprovacao?id=demo
+                ${(window.location.protocol.startsWith('http') ? (window.location.origin + window.location.pathname) : 'https://grafsis.com.br/')}#aprovacao?id=demo
               </span>
               <button 
                 type="button"
                 onclick="
                   const sel = document.getElementById('portal-sel-order');
-                  const url = 'https://tinhosys.github.io/grafsis/#aprovacao?id=' + (sel ? sel.value : 'demo');
+                  const baseUrl = window.location.protocol.startsWith('http') ? (window.location.origin + window.location.pathname) : 'https://grafsis.com.br/';
+                  const url = baseUrl + '#aprovacao?id=' + (sel ? sel.value : 'demo');
                   navigator.clipboard.writeText(url);
                   alert('Link do Portal de Aprovação copiado com sucesso! Pode enviar ao cliente pelo WhatsApp.');
                 "
