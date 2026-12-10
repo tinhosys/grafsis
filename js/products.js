@@ -16,12 +16,16 @@ window.productsModule = {
             <h1 class="text-2xl font-bold text-slate-800">Catálogo (Produtos/Serviços)</h1>
             <p class="text-slate-500 text-sm">Catálogo de produtos, insumos e serviços com venda fracionada por m² (Largura X x Comprimento Y), metro linear e peças unitárias</p>
           </div>
-          <div class="flex gap-2">
-            <button onclick="productsModule.openCalculatorModal()" class="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-lg shadow-sm transition">
+          <div class="flex flex-wrap gap-2">
+            <button onclick="productsModule.openCalculatorModal()" class="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer">
               <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
               Calculadora Rápida m²
             </button>
-            <button onclick="productsModule.openInkModal()" class="inline-flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium text-sm rounded-lg shadow-sm transition mr-2">💧 Controle de Tintas</button><button onclick="productsModule.openModal()" class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition">
+            <button onclick="window.grafsis3D && grafsis3D.openStandaloneCalculatorModal()" class="inline-flex items-center px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm rounded-lg shadow-sm transition cursor-pointer">
+              🧊 Calculadora 3D
+            </button>
+            <button onclick="productsModule.openInkModal()" class="inline-flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium text-sm rounded-lg shadow-sm transition">💧 Controle de Tintas</button>
+            <button onclick="productsModule.openModal()" class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer">
               <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
               Novo Produto
             </button>
@@ -45,6 +49,7 @@ window.productsModule = {
             <option value="">Todas as Categorias</option>
             <option value="Lonas">Lonas</option>
             <option value="Adesivos">Adesivos</option>
+            <option value="Impressão 3D">Impressão 3D (PLA, PETG, ABS, TPU)</option>
             <option value="Brindes">Brindes</option>
             <option value="Serviços de Recorte">Serviços de Recorte</option>
             <option value="Placas e Painéis">Placas e Painéis</option>
@@ -79,6 +84,8 @@ window.productsModule = {
         typeBadge = '<span class="bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold px-2 py-0.5 rounded">Fracionado m²</span>';
       } else if (isLinear) {
         typeBadge = '<span class="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold px-2 py-0.5 rounded">Metro Linear</span>';
+      } else if (prod.tipo_cobranca === '3d') {
+        typeBadge = '<span class="bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-black px-2 py-0.5 rounded">🧊 Impressão 3D</span>';
       } else if (prod.tipo_cobranca === 'servico') {
         typeBadge = '<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold px-2 py-0.5 rounded">Serviço</span>';
       } else if (prod.tipo_cobranca === 'diaria') {
@@ -197,6 +204,7 @@ window.productsModule = {
                 <select name="categoria" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
                   <option value="Lonas" ${product && product.categoria === 'Lonas' ? 'selected' : ''}>Lonas (Banner, Fachada, Outdoor)</option>
                   <option value="Adesivos" ${product && product.categoria === 'Adesivos' ? 'selected' : ''}>Adesivos (Vinil, Perfurado, Recorte)</option>
+                  <option value="Impressão 3D" ${product && product.categoria === 'Impressão 3D' ? 'selected' : ''}>Impressão 3D (PLA, PETG, ABS, TPU/PTU)</option>
                   <option value="Brindes" ${product && product.categoria === 'Brindes' ? 'selected' : ''}>Brindes (Canecas, Copos, Camisas)</option>
                   <option value="Serviços de Recorte" ${product && product.categoria === 'Serviços de Recorte' ? 'selected' : ''}>Serviços de Recorte Laser / Router / Plotter</option>
                   <option value="Placas e Painéis" ${product && product.categoria === 'Placas e Painéis' ? 'selected' : ''}>Placas e Painéis (ACM, PVC Expandido, Acrílico)</option>
@@ -266,10 +274,15 @@ window.productsModule = {
 
   renderUnitOptions(selectedId = 'm2') {
     const units = (window.store && window.store.getUnits) ? window.store.getUnits() : [];
-    return units.map(u => {
+    const has3D = units.some(u => u.id === '3d' || u.tipo_calculo === '3d');
+    const options = units.map(u => {
       const isSel = String(u.id) === String(selectedId) || String(u.tipo_calculo) === String(selectedId);
       return `<option value="${u.id}" data-type="${u.tipo_calculo || u.id}" data-unit="${u.sigla}" ${isSel ? 'selected' : ''}>${u.nome} [${u.sigla}]</option>`;
     }).join('');
+    const opt3D = !has3D
+      ? `<option value="3d" data-type="3d" data-unit="3D" ${String(selectedId) === '3d' ? 'selected' : ''}>Impressão 3D (Filamento + Tempo) [3D]</option>`
+      : '';
+    return options + opt3D;
   },
 
   openUnitModal(unitToEdit = null) {

@@ -74,7 +74,7 @@
       flex-shrink: 0 !important;
     }
   </style>
-  <link rel="stylesheet" href="css/styles.css?v=1.002">
+  <link rel="stylesheet" href="css/styles.css?v=1.003">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -130,7 +130,7 @@
         <!-- Controle de Versão no Cabeçalho (ao lado da logo e antes de + Novo Pedido) -->
         <button type="button" id="header-version-badge" onclick="app.openVersionModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-700 dark:text-sky-300 border border-slate-200 dark:border-slate-700 text-[11px] font-mono font-extrabold tracking-tight shadow-xs transition cursor-pointer select-none shrink-0" title="Controle de Versão do GRAFSIS - Clique para ver notas">
           <span class="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-sky-400"></span>
-          <span class="grafsis-version-label">v1.002</span>
+          <span class="grafsis-version-label">v1.003</span>
         </button>
 
         <!-- GRUPO 1: Botão de Destaque no topo esquerdo: + Novo Pedido -->
@@ -207,9 +207,21 @@
       <div class="flex items-center gap-2 sm:gap-2.5">
 
         <!-- Botão Calculadora m² -->
-        <button id="btn-header-calc" onclick="productsModule.openCalculatorModal()" class="hidden sm:flex items-center gap-1.5 h-10 px-3.5 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 rounded-xl text-xs font-bold border border-emerald-200 transition shadow-xs cursor-pointer" title="Calculadora de Área e Preço por Metro Quadrado">
+        <button id="btn-header-calc" onclick="productsModule.openCalculatorModal()" class="hidden sm:flex items-center gap-1.5 h-10 px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 rounded-xl text-xs font-bold border border-emerald-200 transition shadow-xs cursor-pointer" title="Calculadora de Área e Preço por Metro Quadrado">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-          <span>Calculadora m²</span>
+          <span class="hidden xl:inline">Calc. m²</span>
+        </button>
+
+        <!-- Botão Calculadora 3D -->
+        <button id="btn-header-calc3d" onclick="window.grafsis3D && grafsis3D.openStandaloneCalculatorModal()" class="hidden lg:flex items-center gap-1.5 h-10 px-3 py-2 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800 rounded-xl text-xs font-bold border border-violet-200 transition shadow-xs cursor-pointer" title="Calculadora de Impressão 3D (Gramas + Tempo + Cores + PLA/PETG/ABS/TPU)">
+          <span>🧊</span>
+          <span class="hidden xl:inline">3D</span>
+        </button>
+
+        <!-- Botão Central de Relatórios A4 -->
+        <button id="btn-header-reports" onclick="window.grafsisReports && grafsisReports.openReportsHubModal()" class="hidden lg:flex items-center gap-1.5 h-10 px-3 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 rounded-xl text-xs font-bold border border-indigo-200 transition shadow-xs cursor-pointer" title="Central de Relatórios Gerenciais e O.S. 1 Folha A4 por Item">
+          <span>📊</span>
+          <span class="hidden xl:inline">Relatórios</span>
         </button>
 
         <!-- Botão Alternador Modo Claro / Escuro (Dia ☀️ / Noite 🌙) -->
@@ -276,7 +288,7 @@
             </button>
             <button onclick="app.openVersionModal(); app.toggleUserMenu();" class="w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2">
               <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-              Notas de Versão (v1.002)
+              Notas de Versão (v1.003)
             </button>
             <div class="border-t border-slate-100 my-1"></div>
             <button onclick="authModule.logout()" class="w-full px-4 py-2 text-left text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2">
@@ -363,6 +375,12 @@
             <span class="truncate">Portal de aprovação</span>
           </button>
 
+          <!-- 8.5. Relatórios Gerenciais & O.S. A4 -->
+          <button class="nav-link w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all group cursor-pointer" onclick="window.grafsisReports && grafsisReports.openReportsHubModal()">
+            <svg class="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            <span class="truncate">Relatórios A4</span>
+          </button>
+
           <!-- 9. Configurações -->
           <button class="nav-link w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all group" data-tab="settings" onclick="app.navigate('settings')">
             <svg class="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
@@ -399,7 +417,7 @@
             <span>Supabase Cloud Sync</span>
             <span>&bull;</span>
             <button onclick="app.openVersionModal()" class="text-blue-600 hover:underline font-semibold" id="footer-version-btn">
-              Versão v1.002 (Ver Notas)
+              Versão v1.003 (Ver Notas)
             </button>
           </div>
         </footer>
@@ -571,7 +589,7 @@
             <button type="button" id="login-version-badge" onclick="app.openVersionModal()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-slate-700 text-[11px] font-mono font-bold tracking-wide transition cursor-pointer select-none" title="Versão atual do GRAFSIS - Clique para ver notas de versão">
               <span class="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-sky-400"></span>
               <span>Versão</span>
-              <span class="grafsis-version-label text-blue-600 dark:text-sky-400 font-extrabold">v1.002</span>
+              <span class="grafsis-version-label text-blue-600 dark:text-sky-400 font-extrabold">v1.003</span>
             </button>
           </div>
         </div>
@@ -881,7 +899,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100">
       <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
         <div class="flex items-center gap-2">
-          <span class="text-xs font-black px-2.5 py-1 bg-blue-600 text-white rounded-lg grafsis-version-label">v1.002</span>
+          <span class="text-xs font-black px-2.5 py-1 bg-blue-600 text-white rounded-lg grafsis-version-label">v1.003</span>
           <h3 class="text-base font-bold text-slate-800">Controle de Versão do GRAFSIS</h3>
         </div>
         <button onclick="app.closeVersionModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
@@ -889,8 +907,19 @@
       <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto text-sm text-slate-600">
         <div>
           <div class="flex items-center justify-between mb-1">
-            <h4 class="font-bold text-slate-800">Versão v1.002 (Atual)</h4>
-            <span class="text-xs text-blue-600 font-bold">Keep-Alive Automático do Banco Supabase</span>
+            <h4 class="font-bold text-slate-800">Versão v1.003 (Atual)</h4>
+            <span class="text-xs text-blue-600 font-bold">O.S. 1 A4/Item, Relatórios Gerenciais & Precificador 3D</span>
+          </div>
+          <ul class="list-disc list-inside space-y-1 text-xs text-slate-600">
+            <li><strong>O.S. 1 Folha A4 por Item (Sem Valores):</strong> Cliente reposicionado abaixo do código do item, destaque de cubagem m² por peça, exclusão total de valores financeiros, exibição de Data de Emissão, Prazo de Entrega e Quem Autorizou + checklist de produção.</li>
+            <li><strong>Central de Relatórios Gerenciais A4:</strong> 5 relatórios imprimíveis (O.S. 1 A4/Item individual ou lote, Mapa de Produção por Prazo, Consumo de Materiais m² & Filamento 3D, Desempenho por Operador/Conversão e Romaneio de Expedição).</li>
+            <li><strong>Precificador Inteligente de Impressão 3D:</strong> Embutido na Montagem do Item e em Calculadora 3D própria — calcula preço por gramas de filamento + tempo de impressão (horas/min) + cores (AMS/purga) + qualidade da camada + tipo de material (<strong>PLA, PETG, ABS, TPU/PTU, PLA Silk e Resina</strong>), com custos editáveis e cópia de orçamento para WhatsApp.</li>
+          </ul>
+        </div>
+        <div class="border-t border-slate-100 pt-3">
+          <div class="flex items-center justify-between mb-1">
+            <h4 class="font-bold text-slate-800">Versão v1.002</h4>
+            <span class="text-xs text-slate-400 font-bold">Keep-Alive Automático do Banco Supabase</span>
           </div>
           <ul class="list-disc list-inside space-y-1 text-xs text-slate-600">
             <li><strong>GitHub Actions Keep-Alive (A cada 4 dias):</strong> Workflow automático (<code>.github/workflows/supabase-keepalive.yml</code>) que realiza consulta leve no Supabase a cada 4 dias para evitar pausa por inatividade no plano gratuito.</li>
@@ -1193,18 +1222,19 @@
     </div>
   </div>
 
-  <!-- Scripts da Aplicação (Cache-busting v1.002) -->
-  <script src="js/config.js?v=1.002"></script>
-  <script src="js/auth.js?v=1.002"></script>
-  <script src="js/store.js?v=1.002"></script>
-  <script src="js/clients.js?v=1.002"></script>
-  <script src="js/suppliers.js?v=1.002"></script>
-  <script src="js/products.js?v=1.002"></script>
-  <script src="js/sales.js?v=1.002"></script>
-  <script src="js/production.js?v=1.002"></script>
-  <script src="js/finance.js?v=1.002"></script>
-  <script src="js/mercadopago.js?v=1.002"></script>
-  <script src="js/newsticker.js?v=1.002"></script>
-  <script src="js/app.js?v=1.002"></script>
+  <!-- Scripts da Aplicação (Cache-busting v1.003) -->
+  <script src="js/config.js?v=1.003"></script>
+  <script src="js/auth.js?v=1.003"></script>
+  <script src="js/store.js?v=1.003"></script>
+  <script src="js/clients.js?v=1.003"></script>
+  <script src="js/suppliers.js?v=1.003"></script>
+  <script src="js/products.js?v=1.003"></script>
+  <script src="js/sales.js?v=1.003"></script>
+  <script src="js/production.js?v=1.003"></script>
+  <script src="js/finance.js?v=1.003"></script>
+  <script src="js/mercadopago.js?v=1.003"></script>
+  <script src="js/newsticker.js?v=1.003"></script>
+  <script src="js/reports3d.js?v=1.003"></script>
+  <script src="js/app.js?v=1.003"></script>
 </body>
 </html>

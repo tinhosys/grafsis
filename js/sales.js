@@ -24,13 +24,21 @@ window.salesModule = {
           <div class="relative flex items-center">
             <span class="absolute left-3 text-blue-500 font-mono font-black text-sm">#</span>
             <input type="text" id="quick-order-search-id" placeholder="Busca por ID" 
-              class="pl-7 pr-3 py-2 border-2 border-blue-300 dark:border-blue-700 rounded-xl text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-sm w-44 sm:w-56"
+              class="pl-7 pr-3 py-2 border-2 border-blue-300 dark:border-blue-700 rounded-xl text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-sm w-44 sm:w-52"
               onkeydown="if(event.key==='Enter'){ salesModule.searchAndOpenOrderById(this.value); }">
           </div>
           <button type="button" onclick="salesModule.searchAndOpenOrderById(document.getElementById('quick-order-search-id')?.value)" 
             class="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-sm font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer" title="Buscar Pedido com todos os itens pelo ID">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
             <span>Buscar</span>
+          </button>
+          <button type="button" onclick="window.grafsisReports && grafsisReports.openReportsHubModal()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-sm font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap" title="Central de Relatórios Gerenciais e O.S. 1 Folha A4 por Item">
+            <span>📊</span>
+            <span>Relatórios A4</span>
+          </button>
+          <button type="button" onclick="window.grafsis3D && grafsis3D.openStandaloneCalculatorModal()" class="px-3.5 py-2 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 rounded-xl text-sm font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap" title="Calculadora Rápida de Impressão 3D (PLA, PETG, ABS, TPU/PTU)">
+            <span>🧊</span>
+            <span>Calc. 3D</span>
           </button>
           <button onclick="salesModule.openModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-xl shadow-sm text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
@@ -979,7 +987,8 @@ window.salesModule = {
       'diaria': 'Diária',
       'hora': 'Hora',
       'L': 'L (Litro)',
-      'linear': 'Linear'
+      'linear': 'Linear',
+      '3d': 'Impressão 3D (Filamento + Tempo)'
     };
     return defaultLabels[type] || (unitSigla ? `${type} (${unitSigla})` : type);
   },
@@ -1013,7 +1022,17 @@ window.salesModule = {
       if (this.editingItemIdx === undefined || this.editingItemIdx === null) {
         descInput.value = '';
       }
-      descInput.placeholder = 'Ex: Homem-Aranha, Superman, Candidato Fulano...';
+      descInput.placeholder = type === '3d'
+        ? 'Ex: Troféu Corporativo, Suporte Parede, Miniatura Personalizada...'
+        : 'Ex: Homem-Aranha, Superman, Candidato Fulano...';
+    }
+    if (window.grafsis3D) {
+      if (type === '3d') {
+        window.grafsis3D.toggleSalesPanel(true);
+        return;
+      } else if (window.grafsis3D.isSalesPanelActive()) {
+        document.getElementById('sales-3d-panel')?.classList.add('hidden');
+      }
     }
     this.toggleDimensionInputs();
     this.calcPiecePrice();
@@ -1073,7 +1092,8 @@ window.salesModule = {
         'diaria': 'Base Diária',
         'hora': 'Base Hora',
         'L': 'Base Litro (L)',
-        'linear': 'Base Metro Linear'
+        'linear': 'Base Metro Linear',
+        '3d': 'Base Peça 3D'
       };
       priceRefText.innerText = labels[type] || 'Base m² / un';
     }
@@ -1460,12 +1480,18 @@ window.salesModule = {
                 
                 <!-- CONTAINER EM DESTAQUE VERDE DIFERENCIADO: LOCAL DE BUSCA E PRODUÇÃO DE ITENS ('Montagem do item') -->
                 <div class="grid grid-cols-1 gap-3 bg-emerald-50/70 p-4 rounded-xl text-xs border-2 border-emerald-400 shadow-md">
-                  <div class="flex items-center justify-between border-b border-emerald-200 pb-2 mb-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2 mb-1">
                     <span class="text-xs font-black text-emerald-950 uppercase flex items-center gap-1.5">
                       <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
                       Montagem do item
                     </span>
-                    <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">Busca e Produção de Itens</span>
+                    <div class="flex items-center gap-2">
+                      <button type="button" onclick="window.grafsis3D && grafsis3D.toggleSalesPanel()" class="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white font-black text-[10px] uppercase rounded-lg shadow-xs flex items-center gap-1 transition cursor-pointer" title="Abrir Precificador de Impressão 3D (Gramas + Tempo + Cores + PLA/PETG/ABS/TPU)">
+                        <span>🧊</span>
+                        <span>Precificar Impressão 3D</span>
+                      </button>
+                      <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">Busca e Produção de Itens</span>
+                    </div>
                   </div>
                   <div class="grid grid-cols-12 gap-2">
                     <div class="col-span-12 sm:col-span-4">
@@ -1473,7 +1499,7 @@ window.salesModule = {
                       <select id="item-prod-select" onchange="salesModule.handleProdSelect(this)" class="w-full p-2 border border-slate-300 rounded bg-white font-semibold">
                         <option value="">Selecione...</option>
                         ${products.map(p => {
-                          const paramLabel = p.tipo_cobranca === 'm2' ? 'm²' : (p.unidade_medida || p.tipo_cobranca);
+                          const paramLabel = p.tipo_cobranca === 'm2' ? 'm²' : (p.tipo_cobranca === '3d' ? '3D' : (p.unidade_medida || p.tipo_cobranca));
                           return `<option value="${p.id}" data-type="${p.tipo_cobranca}" data-price="${p.preco_base}">${p.nome} (${paramLabel})</option>`;
                         }).join('')}
                       </select>
@@ -1499,6 +1525,9 @@ window.salesModule = {
                       </button>
                     </div>
                   </div>
+
+                  <!-- PAINEL EMBUTIDO DE PRECIFICAÇÃO DE IMPRESSÃO 3D (PLA, PETG, ABS, TPU/PTU) -->
+                  ${window.grafsis3D ? window.grafsis3D.renderInlineSalesPanelHtml() : ''}
 
                   <!-- LINHA DE MEDIDAS, QUANTIDADE, PREÇOS E BOTÃO INSERIR ITEM (SOMENTE POSITIVO, NADA DE '-') -->
                   <div class="grid grid-cols-12 gap-2 items-end">
@@ -1564,6 +1593,10 @@ window.salesModule = {
                     <input type="text" id="filter-item-code-os" placeholder="Isolar item (ex: #${displayId}01 ou 01)..." onkeydown="if(event.key==='Enter'){event.preventDefault(); salesModule.isolateTypedItemOs();}" class="p-1.5 border border-slate-300 rounded text-xs font-mono w-44 bg-white focus:ring-1 focus:ring-blue-500">
                     <button type="button" onclick="salesModule.isolateTypedItemOs()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold text-[11px] transition shadow-sm cursor-pointer">Isolar Item</button>
                     <button type="button" onclick="salesModule.resetItemsOsFilter()" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded font-bold text-[11px] transition cursor-pointer">Liberar Todos</button>
+                    <button type="button" onclick="window.grafsisReports && grafsisReports.printOrderOsPerItemA4('${order ? order.id : ''}')" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded font-black text-[11px] transition shadow-sm cursor-pointer flex items-center gap-1" title="Imprimir Ordem de Serviço em 1 folha A4 para cada item liberado (sem valores, com cubagem m², data, prazo e autorizador)">
+                      <span>📄</span>
+                      <span>O.S. 1 A4 / Item</span>
+                    </button>
                   </div>
                   <div id="os-items-status-info" class="text-[11px] text-emerald-600 font-bold">
                     ● Todos os itens liberados para O.S.
@@ -3373,58 +3406,39 @@ window.salesModule = {
 
   printItemPDF(idx) {
     const it = this.activeItems[idx];
-    if(!it) return;
-    const conf = window.store?.getSettings ? window.store.getSettings() : {};
-    const companyName = conf.empresa_nome || 'Sua Empresa';
-    const companyLogo = conf.empresa_logo || '';
-    const logoHtml = companyLogo ? `<img src="${companyLogo}" style="max-height: 60px;">` : `<h2>${companyName}</h2>`;
+    if (!it) return;
     const orderIdStr = document.getElementById('current-display-id')?.value || '----';
-    const clientSelect = document.querySelector('select[name="cliente_id"]');
-    const clientName = clientSelect && clientSelect.selectedIndex > 0 ? clientSelect.options[clientSelect.selectedIndex].text : 'Consumidor Final';
+    const orders = window.store?.getOrders ? window.store.getOrders() : [];
+    const savedOrder = (this.currentEditingOrderId && orders.find(o => String(o.id) === String(this.currentEditingOrderId)))
+      || orders.find(o => String(o.numero) === String(orderIdStr))
+      || null;
 
-    const pdfHtml = `
-      <html><head><title>Ficha de Item - #${it.item_id || '----'}</title>
-      <style>
-        body { font-family: sans-serif; padding: 40px; color: #333; line-height: 1.6; }
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #ccc; padding-bottom: 20px; margin-bottom: 30px; }
-        .title { font-size: 24px; font-weight: bold; color: #1e40af; }
-        .grid { display: flex; gap: 40px; }
-        .col-img { flex: 0 0 300px; }
-        .col-img img { max-width: 100%; max-height: 400px; border: 1px solid #ddd; padding: 5px; border-radius: 8px; }
-        .col-details { flex: 1; font-size: 16px; }
-        .row { margin-bottom: 12px; border-bottom: 1px solid #f0f0f0; padding-bottom: 8px; }
-        .label { font-weight: bold; color: #555; width: 140px; display: inline-block; }
-        .val { color: #000; font-weight: 500; }
-        .total { font-size: 22px; font-weight: bold; color: #15803d; margin-top: 20px; border-top: 2px solid #15803d; padding-top: 10px; display: inline-block; }
-        @media print { body { padding: 0; } }
-      </style>
-      </head><body>
-        <div class="header">
-          ${logoHtml}
-          <div class="title">Relatório de Item #${it.item_id || '----'}</div>
-        </div>
-        <div style="margin-bottom: 20px; font-size: 18px;">
-          <strong>Pedido:</strong> ${orderIdStr} &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Cliente:</strong> ${clientName}
-        </div>
-        <div class="grid">
-          <div class="col-img">
-            ${it.arte_url ? `<img src="${it.arte_url}">` : `<div style="padding: 100px 20px; text-align: center; border: 1px dashed #ccc; color: #999;">Sem Arte Anexada</div>`}
-          </div>
-          <div class="col-details">
-            <div class="row"><span class="label">Produto:</span><span class="val">${it.produto_nome}</span></div>
-            <div class="row"><span class="label">Detalhes:</span><span class="val">${it.descricao}</span></div>
-            <div class="row"><span class="label">Cálculo:</span><span class="val uppercase">${it.tipo_calculo}</span></div>
-            <div class="row"><span class="label">Dimensões:</span><span class="val">${it.largura_x}m x ${it.comprimento_y}m</span></div>
-            <div class="row"><span class="label">Quantidade:</span><span class="val">${it.quantidade}</span></div>
-            <div class="row"><span class="label">Área Total:</span><span class="val">${it.tipo_calculo !== 'unidade' ? (it.area_m2 * it.quantidade).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + (it.tipo_calculo === 'm2' ? ' m²' : ' m') : '-'}</span></div>
-            <div class="row"><span class="label">Valor Unitário:</span><span class="val">R$ ${Number(it.preco_unitario).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></div>
-            <div class="total">Subtotal do Item: R$ ${Number(it.valor_total).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
-          </div>
-        </div>
-        <script>window.print();</script>
-      </body></html>
-    `;
-    this.openPrintDocument(pdfHtml);
+    const clientSelect = document.querySelector('select[name="cliente_id"]');
+    const clientName = clientSelect && clientSelect.selectedIndex > 0
+      ? clientSelect.options[clientSelect.selectedIndex].text
+      : (savedOrder?.cliente_nome || 'Consumidor Final');
+
+    const auth = window.grafsisReports
+      ? window.grafsisReports.getAuthorizationInfo(savedOrder)
+      : {
+          autorizador: (window.authModule?.getCurrentUser?.()?.nome || 'Operador'),
+          dataEmissao: new Date().toLocaleDateString('pt-BR'),
+          dataAutorizacao: new Date().toLocaleDateString('pt-BR'),
+          prazoEntrega: 'A Combinar'
+        };
+    const obs = document.querySelector('textarea[name="observacoes"]')?.value || savedOrder?.observacoes || '';
+
+    if (window.grafsisReports && typeof window.grafsisReports.printSingleItemA4 === 'function') {
+      window.grafsisReports.printSingleItemA4(it, {
+        clientName,
+        dataEmissao: auth.dataEmissao,
+        prazoEntrega: auth.prazoEntrega,
+        autorizador: auth.autorizador,
+        dataAutorizacao: auth.dataAutorizacao,
+        observacoes: obs,
+        fallbackCode: `${orderIdStr}${String(idx + 1).padStart(2, '0')}`
+      });
+    }
   },
   async printReceipt(targetReciboId = null) {
     const orderIdStr = document.getElementById('current-display-id')?.value;
@@ -4016,8 +4030,9 @@ window.salesModule = {
     alert('Produto cadastrado com sucesso!');
   },
   addItemToOrder() {
-    const desc = document.getElementById('item-desc').value.trim();
-    if (!desc) { 
+    const is3DMode = (document.getElementById('item-type')?.value === '3d') || (window.grafsis3D && window.grafsis3D.isSalesPanelActive());
+    let desc = document.getElementById('item-desc').value.trim();
+    if (!desc && !is3DMode) { 
       const msg = 'Por favor, informe a descrição e os detalhes do item (ex: cor, personagem, medidas específicas, tema do evento ou acabamento especial).';
       if (window.grafsisAlert) {
         window.grafsisAlert(msg, 'GRAFSIS');
@@ -4028,10 +4043,34 @@ window.salesModule = {
       return; 
     }
     const prodSelect = document.getElementById('item-prod-select');
-    if (!prodSelect.value) { alert('Selecione um Produto Base'); return; }
-    const opt = prodSelect.options[prodSelect.selectedIndex];
-    const prodNome = opt.text.split(' (R$')[0];
-    const type = document.getElementById('item-type')?.value || 'm2';
+    if (!prodSelect.value && !is3DMode) { alert('Selecione um Produto Base'); return; }
+
+    let prodId = prodSelect.value;
+    let prodNome = '';
+    let type = document.getElementById('item-type')?.value || 'm2';
+    let specs3d = null;
+
+    if (is3DMode && window.grafsis3D) {
+      type = '3d';
+      const calc3d = window.grafsis3D.calculate(window.grafsis3D.readSalesInlineParams());
+      specs3d = calc3d.specs3d;
+      if (prodSelect.value) {
+        const opt = prodSelect.options[prodSelect.selectedIndex];
+        prodNome = opt.text.split(' (R$')[0];
+      } else {
+        prodId = 'impressao-3d';
+        prodNome = `Impressão 3D (${specs3d.material === 'TPU' ? 'TPU/PTU' : specs3d.material})`;
+      }
+      desc = desc ? `${desc} | ${calc3d.summaryText}` : calc3d.summaryText;
+      const priceEl = document.getElementById('item-price');
+      if (priceEl && (!parseFloat(priceEl.value) || parseFloat(priceEl.value) <= 0)) {
+        priceEl.value = calc3d.unitPrice.toFixed(2);
+      }
+    } else {
+      const opt = prodSelect.options[prodSelect.selectedIndex];
+      prodNome = opt.text.split(' (R$')[0];
+    }
+
     let w = parseFloat(document.getElementById('item-width').value); if(isNaN(w)) w = 0;
     let h = parseFloat(document.getElementById('item-height').value); if(isNaN(h)) h = 0;
     const qty = parseFloat(document.getElementById('item-qty').value) || 1;
@@ -4059,9 +4098,9 @@ window.salesModule = {
     }
     const total = piecePrice * qty;
 
-    this.activeItems.push({
+    const newItem = {
       item_id: generatedItemId,
-      produto_id: prodSelect.value, 
+      produto_id: prodId, 
       produto_nome: prodNome, 
       descricao: desc, 
       tipo_calculo: type, 
@@ -4074,7 +4113,12 @@ window.salesModule = {
       valor_total: total,
       arte_url: arteUrl,
       liberado_os: true
-    });
+    };
+    if (specs3d) {
+      newItem.specs3d = specs3d;
+    }
+
+    this.activeItems.push(newItem);
 
     document.getElementById('order-items-tbody').innerHTML = this.renderActiveItemsHtml();
     document.getElementById('item-desc').value = '';
@@ -4087,6 +4131,7 @@ window.salesModule = {
     if (typeHidden) typeHidden.value = 'm2';
     const typeDisplay = document.getElementById('item-type-display');
     if (typeDisplay) typeDisplay.value = 'm² (X x Y)';
+    document.getElementById('sales-3d-panel')?.classList.add('hidden');
     
     // LIMPA A ARTE DA MEMÓRIA E DO PREVIEW COMPLETAMENTE PARA O PRÓXIMO LAYOUT
     this.removeItemArte();
@@ -4283,34 +4328,41 @@ window.salesModule = {
               </div>
             </td>
             <td class="p-3 font-mono text-xs text-slate-700">${
-              it.tipo_calculo === 'm2' ? `${it.largura_x}m x ${it.comprimento_y}m` :
-              (it.tipo_calculo === 'linear' ? `${it.largura_x}m linear` :
-              (it.tipo_calculo === 'unidade' ? 'Unidade' :
-              (it.tipo_calculo === 'servico' ? 'Serviço' :
-              (it.tipo_calculo === 'diaria' ? 'Diária' :
-              (it.tipo_calculo === 'hora' ? 'Hora' :
-              (it.tipo_calculo === 'L' ? 'Litro (L)' : 'Unidade'))))))
+              it.tipo_calculo === '3d' || it.specs3d
+                ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 font-bold text-[10px]">🧊 ${it.specs3d ? (it.specs3d.material === 'TPU' ? 'TPU/PTU' : it.specs3d.material) + ' • ' + it.specs3d.gramas + 'g' : 'Impressão 3D'}</span>`
+                : (it.tipo_calculo === 'm2' ? `${it.largura_x}m x ${it.comprimento_y}m` :
+                  (it.tipo_calculo === 'linear' ? `${it.largura_x}m linear` :
+                  (it.tipo_calculo === 'unidade' ? 'Unidade' :
+                  (it.tipo_calculo === 'servico' ? 'Serviço' :
+                  (it.tipo_calculo === 'diaria' ? 'Diária' :
+                  (it.tipo_calculo === 'hora' ? 'Hora' :
+                  (it.tipo_calculo === 'L' ? 'Litro (L)' : 'Unidade')))))))
             }</td>
             <td class="p-3 font-bold text-center text-xs">${it.quantidade}</td>
             <td class="p-3 font-mono text-xs text-purple-700 font-bold">${
-              it.tipo_calculo === 'm2' ? ((it.area_m2 || (it.largura_x * it.comprimento_y)) * it.quantidade).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' m²' :
-              (it.tipo_calculo === 'linear' ? ((it.largura_x || 0) * it.quantidade).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' m' : '-')
+              it.specs3d
+                ? `${Math.round(Number(it.specs3d.gramas || 0) * Number(it.quantidade || 1))}g (${it.specs3d.timeStr || ''})`
+                : (it.tipo_calculo === 'm2' ? ((it.area_m2 || (it.largura_x * it.comprimento_y)) * it.quantidade).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' m²' :
+                  (it.tipo_calculo === 'linear' ? ((it.largura_x || 0) * it.quantidade).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' m' : '-'))
             }</td>
             <td class="p-3 font-mono text-xs text-slate-700">R$ ${Number(it.preco_unitario).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
             <td class="p-3 font-bold text-blue-700 text-xs">R$ ${Number(it.valor_total).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
             <td class="p-3 text-right">
-              ${((this.isOrderRegistered || this.isOrderLockedByApproval) && !this.isEditingActive) || this.isReadOnlyFinancial ? `
-                <span class="text-[11px] font-bold text-slate-400 italic">Travado</span>
-              ` : `
-                <div class="flex justify-end gap-1.5 items-center">
+              <div class="flex justify-end gap-1.5 items-center">
+                <button type="button" onclick="salesModule.printItemPDF(${idx})" class="w-8 h-8 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 shadow-2xs flex items-center justify-center transition cursor-pointer" title="Imprimir O.S. deste Item (1 Folha A4 sem valores)">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                </button>
+                ${((this.isOrderRegistered || this.isOrderLockedByApproval) && !this.isEditingActive) || this.isReadOnlyFinancial ? `
+                  <span class="text-[11px] font-bold text-slate-400 italic">Travado</span>
+                ` : `
                   <button type="button" onclick="salesModule.startInlineItemEdit(${idx})" class="w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs flex items-center justify-center transition cursor-pointer" title="Editar este item na linha (Descrição, Dimensões e Quantidade)">
                     <svg class="w-4 h-4 stroke-[2.2]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                   </button>
                   <button type="button" onclick="salesModule.confirmRemoveItem(${idx})" class="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs flex items-center justify-center transition cursor-pointer" title="Excluir Item">
                     <svg class="w-4 h-4 stroke-[2.2]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                   </button>
-                </div>
-              `}
+                `}
+              </div>
             </td>
           </tr>
         `;
@@ -6677,7 +6729,11 @@ window.salesModule = {
                 <span>Imprimir Imagens da Arte Liberada</span>
               </label>
             </div>
-            <div class="flex gap-2 w-full sm:w-auto justify-end">
+            <div class="flex flex-wrap gap-2 w-full sm:w-auto justify-end">
+              <button type="button" onclick="window.grafsisReports && grafsisReports.printOrderOsPerItemA4('${order.id}')" class="flex-1 sm:flex-none px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-black shadow transition flex items-center justify-center gap-1.5 cursor-pointer" title="Emitir 1 folha A4 para cada item liberado (sem valores, com cubagem m², data, prazo e autorizador)">
+                <span>📄</span>
+                <span>O.S. 1 A4 / Item</span>
+              </button>
               <button type="button" onclick="salesModule.printTechnicalWorkOrder('${order.id}', { includeImages: document.getElementById('os-modal-print-images')?.checked })" class="flex-1 sm:flex-none px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow transition flex items-center justify-center gap-1.5 cursor-pointer" title="Emitir Relatório de O.S. Técnica em A4 Paisagem">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 Imprimir O.S. Técnica
