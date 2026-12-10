@@ -364,21 +364,30 @@ window.grafsis3D = {
     if (window.grafsisAlert) window.grafsisAlert('✅ Parâmetros de precificação 3D salvos com sucesso!', 'GRAFSIS - Impressão 3D');
   },
 
+  _standaloneLayoutDataUrl: '',
+  _standaloneLayoutName: '',
+  _lastCreatedOrder: null,
+
   openStandaloneCalculatorModal() {
     const modalId = 'calc3d-modal';
     document.getElementById(modalId)?.remove();
     const cfg = this.getConfig();
+    this._standaloneLayoutDataUrl = '';
+    this._standaloneLayoutName = '';
+    this._lastCreatedOrder = null;
+
+    const clients = (window.store && window.store.getClients ? window.store.getClients() : []).slice()
+      .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || '')));
+    const defaultDate = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
 
     const modalHtml = `
-      <div id="${modalId}" class="fixed inset-0 z-[70] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-violet-200 dark:border-slate-700 space-y-5">
+      <div id="${modalId}" class="fixed inset-0 z-[70] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-violet-200 dark:border-slate-700 space-y-4 my-auto max-h-[94vh] overflow-y-auto">
+          <!-- Cabeçalho Limpo (Sem subtítulo riscado) -->
           <div class="flex justify-between items-center pb-3 border-b border-slate-100 dark:border-slate-800">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center font-black text-base shadow">3D</div>
-              <div>
-                <h2 class="text-lg font-black text-slate-800 dark:text-white">Calculadora Inteligente de Impressão 3D</h2>
-                <p class="text-xs text-slate-500">Orçamento instantâneo: Filamento (g) + Tempo + Cores (AMS) + PLA / PETG / ABS / TPU (PTU)</p>
-              </div>
+              <h2 class="text-lg sm:text-xl font-black text-slate-800 dark:text-white tracking-tight">Calculadora Inteligente de Impressão 3D</h2>
             </div>
             <div class="flex items-center gap-2">
               <button type="button" onclick="grafsis3D.openConfigModal()" class="px-3 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 rounded-lg text-xs font-bold cursor-pointer">⚙️ Custos</button>
@@ -386,71 +395,198 @@ window.grafsis3D = {
             </div>
           </div>
 
+          <!-- Parâmetros Técnicos 3D -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Material / Qualidade do Filamento</label>
-              <select id="calc3d-material" onchange="grafsis3D.updateStandaloneCalc()" class="w-full px-3 py-2 border rounded-xl text-sm font-bold bg-white">
+              <select id="calc3d-material" onchange="grafsis3D.updateStandaloneCalc()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-bold bg-white">
                 ${Object.entries(cfg.materials).map(([k, m]) => `<option value="${k}">${m.label} (R$ ${Number(m.pricePerKg).toFixed(0)}/kg)</option>`).join('')}
               </select>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Qualidade / Resolução da Camada</label>
-              <select id="calc3d-qualidade" onchange="grafsis3D.updateStandaloneCalc()" class="w-full px-3 py-2 border rounded-xl text-sm font-bold bg-white">
+              <select id="calc3d-qualidade" onchange="grafsis3D.updateStandaloneCalc()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm font-bold bg-white">
                 ${this.QUALITY_OPTIONS.map(q => `<option value="${q.id}" ${q.id === 'padrao' ? 'selected' : ''}>${q.label}</option>`).join('')}
               </select>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Filamento (g)</label>
-                <input type="number" id="calc3d-gramas" min="0" step="1" value="85" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border rounded-xl text-sm font-mono font-bold">
+                <input type="number" id="calc3d-gramas" min="0" step="1" value="85" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Horas</label>
-                <input type="number" id="calc3d-horas" min="0" step="1" value="3" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border rounded-xl text-sm font-mono font-bold">
+                <input type="number" id="calc3d-horas" min="0" step="1" value="3" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Minutos</label>
-                <input type="number" id="calc3d-minutos" min="0" max="59" step="5" value="30" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border rounded-xl text-sm font-mono font-bold">
+                <input type="number" id="calc3d-minutos" min="0" max="59" step="5" value="30" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Cores de Filamento</label>
-                <select id="calc3d-cores" onchange="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border rounded-xl text-sm font-bold bg-white">
+                <select id="calc3d-cores" onchange="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-bold bg-white">
                   ${this.COLOR_OPTIONS.map(c => `<option value="${c.qty}">${c.label}</option>`).join('')}
                 </select>
               </div>
               <div class="grid grid-cols-2 gap-1.5">
                 <div>
                   <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Qtd</label>
-                  <input type="number" id="calc3d-qty" min="1" step="1" value="1" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2 py-2 border rounded-xl text-sm font-mono font-bold text-center">
+                  <input type="number" id="calc3d-qty" min="1" step="1" value="1" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold text-center">
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Lucro %</label>
-                  <input type="number" id="calc3d-markup" min="0" step="10" value="${cfg.defaultMarkupPercent}" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2 py-2 border rounded-xl text-sm font-mono font-bold text-emerald-700 text-center">
+                  <input type="number" id="calc3d-markup" min="0" step="10" value="${cfg.defaultMarkupPercent}" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold text-emerald-700 text-center">
                 </div>
               </div>
             </div>
           </div>
 
+          <!-- Dados do Pedido (Cliente, Prazo de Entrega e Condições) -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Cliente (para Pedido & PDF)</label>
+              <select id="calc3d-cliente" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white text-slate-800">
+                <option value="">Consumidor Final / Avulso</option>
+                ${clients.map(c => `<option value="${c.id}">${window.grafsisReports ? window.grafsisReports._esc(c.nome) : c.nome}${c.cpf_cnpj ? ' (' + c.cpf_cnpj + ')' : ''}</option>`).join('')}
+              </select>
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Prazo de Entrega</label>
+              <input type="date" id="calc3d-prazo" value="${defaultDate}" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white text-slate-800">
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Condições de Pagamento</label>
+              <select id="calc3d-condicoes" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white text-slate-800">
+                <option value="PIX / À Vista">PIX / À Vista</option>
+                <option value="50% Entrada + 50% na Entrega" selected>50% Entrada + 50% na Entrega</option>
+                <option value="Cartão de Crédito (até 2x)">Cartão de Crédito (até 2x)</option>
+                <option value="Dinheiro na Retirada">Dinheiro na Retirada</option>
+                <option value="Boleto / Faturado 15 dias">Boleto / Faturado 15 dias</option>
+                <option value="A Combinar">A Combinar</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Descrição da Peça + Botão de Upload do Layout na extremidade direita (Marcação Verde) -->
           <div>
             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Descrição da Peça / Cores (opcional)</label>
-            <input type="text" id="calc3d-desc" oninput="grafsis3D.updateStandaloneCalc()" placeholder="Ex: Troféu Corporativo — Preto + Dourado" class="w-full px-3 py-2 border rounded-xl text-sm">
+            <div class="flex items-stretch gap-2">
+              <input type="text" id="calc3d-desc" oninput="grafsis3D.updateStandaloneCalc()" placeholder="Ex: Troféu Corporativo — Preto + Dourado" class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-sm">
+              <label id="calc3d-upload-btn" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-2 border-emerald-400 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition shadow-xs shrink-0 whitespace-nowrap" title="Enviar imagem/layout da peça 3D que será impressa">
+                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                <span id="calc3d-upload-label">Upload Layout</span>
+                <input type="file" id="calc3d-layout-upload" accept="image/png, image/jpeg, image/jpg, image/webp" onchange="grafsis3D.handleStandaloneLayoutUpload(this)" class="hidden">
+              </label>
+            </div>
+            <!-- Preview compacto do layout enviado -->
+            <div id="calc3d-layout-preview" class="hidden mt-2 p-2 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img id="calc3d-layout-thumb" src="" class="w-11 h-11 rounded-lg object-cover border border-emerald-400 shadow-xs shrink-0 cursor-pointer" onclick="window.open(this.src, '_blank')" title="Clique para ampliar o layout">
+                <div class="min-w-0">
+                  <div class="text-xs font-black text-emerald-900 truncate" id="calc3d-layout-filename">Layout anexado</div>
+                  <div class="text-[10px] text-emerald-700 font-medium">Será incluído no Pedido PDF e na O.S. de produção</div>
+                </div>
+              </div>
+              <button type="button" onclick="grafsis3D.clearStandaloneLayout()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer shrink-0">Remover</button>
+            </div>
           </div>
 
+          <!-- Painel de Resultado Dinâmico -->
           <div id="calc3d-result-box" class="p-4 bg-gradient-to-r from-violet-950 via-indigo-950 to-slate-900 text-white rounded-2xl shadow-lg space-y-3"></div>
 
-          <div class="flex flex-wrap justify-between items-center gap-2 pt-2">
-            <button type="button" onclick="grafsis3D.copyQuoteToClipboard()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow flex items-center gap-1.5 cursor-pointer">
+          <!-- Aviso de Sucesso pós-geração do Pedido (O.S. + Protocolo de Entrega + Abrir Pedido) -->
+          <div id="calc3d-order-created-bar" class="hidden p-3 bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-400 rounded-xl space-y-2"></div>
+
+          <!-- Rodapé: WhatsApp | Valor c/ Desconto + % máx 50% (Amarelo) | Gerar Pedido + PDF (Vermelho) | Fechar -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button type="button" onclick="grafsis3D.copyQuoteToClipboard()" class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow flex items-center gap-1.5 cursor-pointer shrink-0">
               📋 Copiar Orçamento p/ WhatsApp
             </button>
-            <button type="button" onclick="document.getElementById('${modalId}').remove()" class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold cursor-pointer">Fechar</button>
+
+            <!-- Marcação Amarela: Valor com Desconto (digitável) + % descontado (máx. 50%) -->
+            <div class="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 rounded-xl px-2.5 py-1.5 shadow-xs" title="Digite o valor final com desconto (máximo permitido: 50% de desconto)">
+              <div class="flex flex-col">
+                <label for="calc3d-discounted-price" class="text-[9px] font-black uppercase text-amber-900 dark:text-amber-300 leading-none mb-0.5">Valor c/ Desconto (R$)</label>
+                <input type="number" id="calc3d-discounted-price" min="0" step="0.01" placeholder="Opcional" oninput="grafsis3D.updateStandaloneCalc()" class="w-28 px-2 py-1 border border-amber-300 rounded-lg text-xs font-mono font-black text-slate-900 bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+              </div>
+              <div id="calc3d-discount-pct-badge" class="px-2 py-1 rounded-lg bg-amber-200/80 text-amber-950 font-mono font-black text-[11px] whitespace-nowrap">
+                0,0%
+              </div>
+            </div>
+
+            <!-- Marcação Vermelha: Gerar Pedido Oficial + PDF Completo -->
+            <div class="flex items-center gap-2">
+              <button type="button" id="calc3d-btn-generate-order" onclick="grafsis3D.generateOrderAndPdf()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-black shadow-md shadow-blue-600/25 flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="Registra o Pedido no sistema (com O.S. e Protocolo de Entrega liberados) e gera o PDF completo">
+                <span>📄</span>
+                <span>Gerar Pedido + PDF</span>
+              </button>
+              <button type="button" onclick="document.getElementById('${modalId}').remove()" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold cursor-pointer">Fechar</button>
+            </div>
           </div>
+          <div id="calc3d-discount-error" class="hidden text-xs font-bold text-rose-700 bg-rose-50 border border-rose-300 rounded-xl px-3 py-2"></div>
         </div>
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
     this.updateStandaloneCalc();
+  },
+
+  handleStandaloneLayoutUpload(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const rawDataUrl = ev.target.result;
+      const finalize = (dataUrl) => {
+        this._standaloneLayoutDataUrl = dataUrl;
+        this._standaloneLayoutName = file.name || 'layout-3d.jpg';
+        const prev = document.getElementById('calc3d-layout-preview');
+        const thumb = document.getElementById('calc3d-layout-thumb');
+        const fname = document.getElementById('calc3d-layout-filename');
+        const lbl = document.getElementById('calc3d-upload-label');
+        if (thumb) thumb.src = dataUrl;
+        if (fname) fname.textContent = `Layout: ${this._standaloneLayoutName}`;
+        if (prev) prev.classList.remove('hidden');
+        if (lbl) lbl.textContent = 'Layout OK ✓';
+      };
+
+      // Compacta via Canvas para manter leve no banco Supabase / localStorage
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 900;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          finalize(canvas.toDataURL('image/jpeg', 0.80));
+        } catch (err) {
+          finalize(rawDataUrl);
+        }
+      };
+      img.onerror = () => finalize(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  },
+
+  clearStandaloneLayout() {
+    this._standaloneLayoutDataUrl = '';
+    this._standaloneLayoutName = '';
+    const inp = document.getElementById('calc3d-layout-upload');
+    if (inp) inp.value = '';
+    document.getElementById('calc3d-layout-preview')?.classList.add('hidden');
+    const lbl = document.getElementById('calc3d-upload-label');
+    if (lbl) lbl.textContent = 'Upload Layout';
   },
 
   updateStandaloneCalc() {
@@ -465,9 +601,71 @@ window.grafsis3D = {
       markupPercent: document.getElementById('calc3d-markup')?.value
     });
     const qty = Math.max(1, parseInt(document.getElementById('calc3d-qty')?.value, 10) || 1);
-    const totalSale = res.unitPrice * qty;
-    const totalProfit = res.profit * qty;
+    const totalSale = Math.round((res.unitPrice * qty) * 100) / 100;
+    const totalCostQty = res.totalCost * qty;
     const fmt = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // Cálculo e validação estrita do Desconto (máximo 50%)
+    const discRaw = document.getElementById('calc3d-discounted-price')?.value;
+    const hasCustomPrice = discRaw !== undefined && String(discRaw).trim() !== '' && !isNaN(parseFloat(discRaw));
+    let finalSale = totalSale;
+    let discountAmount = 0;
+    let discountPct = 0;
+    let discountInvalid = false;
+
+    if (hasCustomPrice && totalSale > 0) {
+      const typedVal = Math.max(0, parseFloat(discRaw));
+      if (typedVal < totalSale) {
+        discountAmount = Math.round((totalSale - typedVal) * 100) / 100;
+        discountPct = (discountAmount / totalSale) * 100;
+        if (discountPct > 50.0001) {
+          discountInvalid = true;
+        }
+        finalSale = typedVal;
+      } else {
+        // Valor digitado igual ou maior que o sugerido (sem desconto)
+        finalSale = typedVal;
+        discountAmount = 0;
+        discountPct = 0;
+      }
+    }
+
+    const minAllowed = Math.round((totalSale * 0.5) * 100) / 100;
+    const totalProfit = finalSale - totalCostQty;
+
+    const pctBadge = document.getElementById('calc3d-discount-pct-badge');
+    const errEl = document.getElementById('calc3d-discount-error');
+    const genBtn = document.getElementById('calc3d-btn-generate-order');
+
+    if (pctBadge) {
+      if (discountInvalid) {
+        pctBadge.className = 'px-2 py-1 rounded-lg bg-rose-600 text-white font-mono font-black text-[11px] whitespace-nowrap animate-pulse';
+        pctBadge.textContent = `-${discountPct.toFixed(1).replace('.', ',')}% (MÁX 50%)`;
+      } else if (discountPct > 0) {
+        pctBadge.className = 'px-2 py-1 rounded-lg bg-emerald-600 text-white font-mono font-black text-[11px] whitespace-nowrap';
+        pctBadge.textContent = `-${discountPct.toFixed(1).replace('.', ',')}%`;
+      } else {
+        pctBadge.className = 'px-2 py-1 rounded-lg bg-amber-200/80 text-amber-950 font-mono font-black text-[11px] whitespace-nowrap';
+        pctBadge.textContent = '0,0%';
+      }
+    }
+
+    if (errEl) {
+      if (discountInvalid) {
+        errEl.classList.remove('hidden');
+        errEl.innerHTML = `⚠️ <strong>Desconto acima do limite!</strong> O desconto máximo permitido é de <strong>50%</strong>. Para este orçamento (R$ ${fmt(totalSale)}), o valor mínimo com desconto é <strong>R$ ${fmt(minAllowed)}</strong>.`;
+      } else {
+        errEl.classList.add('hidden');
+        errEl.innerHTML = '';
+      }
+    }
+
+    if (genBtn) {
+      genBtn.disabled = discountInvalid;
+      genBtn.className = discountInvalid
+        ? 'px-4 py-2.5 bg-slate-400 text-white rounded-xl text-xs font-black flex items-center gap-1.5 cursor-not-allowed whitespace-nowrap opacity-70'
+        : 'px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-black shadow-md shadow-blue-600/25 flex items-center gap-1.5 cursor-pointer whitespace-nowrap';
+    }
 
     const box = document.getElementById('calc3d-result-box');
     if (box) {
@@ -485,9 +683,9 @@ window.grafsis3D = {
             <span class="text-[10px] uppercase text-amber-200 block">Custo Total (un)</span>
             <strong class="text-sm font-mono text-amber-300">R$ ${fmt(res.totalCost)}</strong>
           </div>
-          <div class="bg-emerald-500/20 border border-emerald-400/40 rounded-xl p-2.5">
-            <span class="text-[10px] uppercase text-emerald-200 block">Lucro (${qty}x)</span>
-            <strong class="text-sm font-mono text-emerald-300">R$ ${fmt(totalProfit)}</strong>
+          <div class="${totalProfit >= 0 ? 'bg-emerald-500/20 border-emerald-400/40' : 'bg-rose-500/25 border-rose-400/50'} border rounded-xl p-2.5">
+            <span class="text-[10px] uppercase ${totalProfit >= 0 ? 'text-emerald-200' : 'text-rose-200'} block">Lucro (${qty}x)</span>
+            <strong class="text-sm font-mono ${totalProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'}">R$ ${fmt(totalProfit)}</strong>
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/15">
@@ -496,29 +694,63 @@ window.grafsis3D = {
             <div>Valor Unitário: <strong class="text-white font-mono">R$ ${fmt(res.unitPrice)}</strong> &bull; Quantidade: <strong>${qty} un</strong></div>
           </div>
           <div class="text-right">
-            <span class="text-[10px] uppercase text-sky-300 block font-bold">Total Sugerido de Venda</span>
-            <span class="text-2xl font-black font-mono text-sky-300">R$ ${fmt(totalSale)}</span>
+            ${discountAmount > 0 ? `
+              <div class="text-[11px] text-slate-400 line-through font-mono">De R$ ${fmt(totalSale)}</div>
+              <span class="text-[10px] uppercase ${discountInvalid ? 'text-rose-300' : 'text-amber-300'} block font-bold">
+                Total c/ Desconto (-${discountPct.toFixed(1).replace('.', ',')}%)
+              </span>
+              <span class="text-2xl font-black font-mono ${discountInvalid ? 'text-rose-300' : 'text-amber-300'}">R$ ${fmt(finalSale)}</span>
+            ` : `
+              <span class="text-[10px] uppercase text-sky-300 block font-bold">Total Sugerido de Venda</span>
+              <span class="text-2xl font-black font-mono text-sky-300">R$ ${fmt(finalSale)}</span>
+            `}
           </div>
         </div>
       `;
     }
-    this._lastStandaloneResult = { ...res, qty, totalSale };
+
+    this._lastStandaloneResult = {
+      ...res,
+      qty,
+      totalSale,
+      finalSale,
+      discountAmount,
+      discountPct,
+      discountInvalid,
+      minAllowed
+    };
   },
 
   copyQuoteToClipboard() {
     const r = this._lastStandaloneResult;
     if (!r) return;
+    if (r.discountInvalid) {
+      const fmtErr = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (window.grafsisAlert) {
+        window.grafsisAlert(`Desconto não pode ser maior que 50%.\nValor mínimo permitido: R$ ${fmtErr(r.minAllowed)}.`, 'GRAFSIS - Desconto Inválido');
+      }
+      return;
+    }
     const fmt = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const desc = document.getElementById('calc3d-desc')?.value?.trim() || 'Peça Impressão 3D';
-    const text = `🧊 *Orçamento de Impressão 3D - GRAFSIS*\n` +
+    const prazo = document.getElementById('calc3d-prazo')?.value;
+    const prazoFmt = prazo ? prazo.split('-').reverse().join('/') : 'A Combinar';
+    const cond = document.getElementById('calc3d-condicoes')?.value || 'A Combinar';
+
+    let text = `🧊 *Orçamento de Impressão 3D - GRAFSIS*\n` +
       `• *Peça:* ${desc}\n` +
       `• *Material:* ${r.materialLabel}\n` +
       `• *Qualidade:* ${r.qualidadeLabel}\n` +
       `• *Cores:* ${r.coresQtd} ${r.coresQtd === 1 ? 'Cor' : 'Cores'}\n` +
       `• *Peso / Tempo Est.:* ${r.gramas}g / ${r.timeStr}\n` +
       `• *Quantidade:* ${r.qty} un\n` +
-      `• *Valor Unitário:* R$ ${fmt(r.unitPrice)}\n` +
-      `• *Total:* *R$ ${fmt(r.totalSale)}*`;
+      `• *Prazo de Entrega:* ${prazoFmt}\n` +
+      `• *Condições:* ${cond}\n` +
+      `• *Subtotal:* R$ ${fmt(r.totalSale)}\n`;
+    if (r.discountAmount > 0) {
+      text += `• *Desconto (${r.discountPct.toFixed(1).replace('.', ',')}%):* -R$ ${fmt(r.discountAmount)}\n`;
+    }
+    text += `• *Valor Final:* *R$ ${fmt(r.finalSale)}*`;
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(() => {
@@ -526,6 +758,315 @@ window.grafsis3D = {
       });
     } else {
       window.prompt('Copie o orçamento abaixo:', text);
+    }
+  },
+
+  async generateOrderAndPdf() {
+    const r = this._lastStandaloneResult;
+    if (!r) return;
+    const fmt = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    if (r.discountInvalid || r.discountPct > 50.0001) {
+      if (window.grafsisAlert) {
+        window.grafsisAlert(`❌ Operação bloqueada!\n\nO desconto informado (${r.discountPct.toFixed(1).replace('.', ',')}%) ultrapassa o limite máximo permitido de 50%.\n\nValor mínimo com desconto: R$ ${fmt(r.minAllowed)}`, 'GRAFSIS - Limite de Desconto');
+      } else {
+        alert(`O desconto não pode ser maior que 50%. Valor mínimo: R$ ${fmt(r.minAllowed)}`);
+      }
+      return;
+    }
+
+    if (r.finalSale <= 0) {
+      if (window.grafsisAlert) window.grafsisAlert('Informe os gramas de filamento e o tempo de impressão para calcular o valor antes de gerar o pedido.', 'GRAFSIS - Impressão 3D');
+      return;
+    }
+
+    const clientId = document.getElementById('calc3d-cliente')?.value || '';
+    const clients = window.store?.getClients ? window.store.getClients() : [];
+    const client = clients.find(c => String(c.id) === String(clientId)) || null;
+    const clientName = client ? client.nome : 'Consumidor Final';
+    const clientTel = client ? (client.telefone_whatsapp || client.telefone || '') : '';
+    const clientCpf = client ? (client.cpf_cnpj || '') : '';
+
+    const prazoDate = document.getElementById('calc3d-prazo')?.value || new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+    const diffDays = Math.max(0, Math.round((new Date(prazoDate + 'T12:00:00') - new Date()) / 86400000));
+    const condicoes = document.getElementById('calc3d-condicoes')?.value || '50% Entrada + 50% na Entrega';
+    const descUser = document.getElementById('calc3d-desc')?.value?.trim() || 'Peça Impressão 3D Personalizada';
+    const fullDesc = `${descUser} | ${r.summaryText}`;
+
+    const currentUser = (window.authModule && window.authModule.getCurrentUser ? window.authModule.getCurrentUser() : null) || {};
+    const operatorName = currentUser.nome || currentUser.operador || currentUser.login || 'Operador';
+
+    const orderNumber = (window.salesModule && typeof window.salesModule.getNextOrderId === 'function')
+      ? window.salesModule.getNextOrderId()
+      : String(Math.floor(100000 + Math.random() * 900000));
+
+    const itemCode = `${orderNumber}01`;
+    const matName = r.material === 'TPU' ? 'TPU/PTU' : r.material;
+    const layoutUrl = this._standaloneLayoutDataUrl || '';
+
+    const subtotalToStore = r.discountAmount > 0 ? r.totalSale : r.finalSale;
+    const unitToStore = r.discountAmount > 0 ? r.unitPrice : (r.finalSale / r.qty);
+
+    const itemObj = {
+      item_id: itemCode,
+      produto_id: 'impressao-3d',
+      produto_nome: `Impressão 3D (${matName})`,
+      descricao: fullDesc,
+      tipo_calculo: '3d',
+      largura_x: 0,
+      comprimento_y: 0,
+      quantidade: r.qty,
+      preco_base: Number(unitToStore.toFixed(2)),
+      preco_unitario: Number(unitToStore.toFixed(2)),
+      area_m2: 0,
+      valor_total: Number(subtotalToStore.toFixed(2)),
+      arte_url: layoutUrl,
+      liberado_os: true,
+      specs3d: r.specs3d
+    };
+
+    const obsPagto = r.discountAmount > 0
+      ? `Condições: ${condicoes} | Desconto aplicado: ${r.discountPct.toFixed(1).replace('.', ',')}% (-R$ ${fmt(r.discountAmount)})`
+      : `Condições: ${condicoes}`;
+
+    const nowIso = new Date().toISOString();
+    const orderData = {
+      numero: orderNumber,
+      cliente_id: client ? client.id : '',
+      cliente_nome: clientName,
+      cliente_telefone: clientTel,
+      cliente_cpf: clientCpf,
+      tipo_operacao: 'venda',
+      tipo: 'venda',
+      vendedor: operatorName,
+      operador_nome: operatorName,
+      status_fase: 'liberado',
+      registrado: true,
+      status_registro: 'registrado',
+      previsao_entrega: prazoDate,
+      dias_entrega: diffDays,
+      validade_proposta_dias: 10,
+      percentual_operacao: 100,
+      data_aceite: nowIso.slice(0, 10),
+      autorizo_producao: operatorName,
+      conferencia_arte: layoutUrl ? 'Layout 3D anexado' : 'Sem anexo gráfico',
+      foto_arte_url: layoutUrl,
+      observacoes: `Pedido gerado via Calculadora 3D GRAFSIS. ${obsPagto}`,
+      forma_pagamento: condicoes,
+      obs_pagto: obsPagto,
+      valor_entrada: 0,
+      valor_recebido: 0,
+      status_pagamento: 'pendente',
+      valor_total: Number(subtotalToStore.toFixed(2)),
+      desconto: Number(r.discountAmount.toFixed(2)),
+      valor_final: Number(r.finalSale.toFixed(2)),
+      itens: [itemObj],
+      repositorio_arquivos: [],
+      historico: [{
+        fase: 'liberado',
+        data: nowIso,
+        usuario: operatorName
+      }]
+    };
+
+    let savedOrder = orderData;
+    try {
+      if (window.store && typeof window.store.saveOrder === 'function') {
+        savedOrder = await window.store.saveOrder(orderData);
+      }
+    } catch (err) {
+      console.error('[GRAFSIS 3D] Erro ao salvar pedido:', err);
+      if (window.grafsisAlert) window.grafsisAlert('Erro ao gravar pedido no banco: ' + (err.message || err), 'GRAFSIS');
+      return;
+    }
+
+    this._lastCreatedOrder = savedOrder;
+
+    // Atualiza a aba aberta ao fundo (Vendas / Mural / Dashboard)
+    if (window.app && window.app.currentTab) {
+      if (window.app.currentTab === 'sales' && window.salesModule && !window.salesModule.isFormOpen) window.salesModule.render();
+      else if (window.app.currentTab === 'production' && window.productionModule) window.productionModule.render();
+      else if (window.app.currentTab === 'dashboard' && window.app.renderDashboard) window.app.renderDashboard();
+    }
+
+    // Exibe barra de ações do pedido recém-criado (O.S. + Protocolo de Entrega + Abrir Pedido + Reimprimir PDF)
+    const bar = document.getElementById('calc3d-order-created-bar');
+    if (bar) {
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-black text-emerald-900 dark:text-emerald-200">
+            ✅ Pedido <span class="font-mono text-blue-700 dark:text-sky-300">#${savedOrder.numero}</span> gravado com sucesso e liberado para O.S. & Protocolo de Entrega!
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="grafsis3D.printFull3DOrderPdf(grafsis3D._lastCreatedOrder)" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">📄 Pedido PDF</button>
+            <button type="button" onclick="window.grafsisReports && grafsisReports.printOrderOsPerItemA4('${savedOrder.id}')" class="px-2.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">🖨️ O.S. 1 A4</button>
+            <button type="button" onclick="window.salesModule && salesModule.openProtocolModal('${savedOrder.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">📦 Protocolo Entrega</button>
+            <button type="button" onclick="document.getElementById('calc3d-modal')?.remove(); window.salesModule && salesModule.openModal({ orderId: '${savedOrder.id}' })" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold cursor-pointer">📂 Abrir Pedido</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Gera e abre imediatamente o Pedido PDF Completo em A4
+    this.printFull3DOrderPdf(savedOrder, r);
+  },
+
+  printFull3DOrderPdf(order, calcResult = null) {
+    if (!order) return;
+    const esc = s => (window.grafsisReports ? window.grafsisReports._esc(s) : String(s ?? ''));
+    const fmt = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const company = window.grafsisReports ? window.grafsisReports.getCompanyHeader() : { name: 'GRAFSIS', razao: 'GRAFSIS', logo: '', phone: '', cnpj: '' };
+    const tenant = (window.store && window.store.getActiveTenant ? window.store.getActiveTenant() : null) || {};
+    const companyAddr = window.formatCleanAddress ? window.formatCleanAddress(tenant) : (tenant.endereco || '');
+
+    const clients = window.store?.getClients ? window.store.getClients() : [];
+    const client = clients.find(c => String(c.id) === String(order.cliente_id)) || null;
+    const clientAddr = client && window.formatCleanAddress ? window.formatCleanAddress(client) : (client?.endereco || '');
+    const clientPhone = order.cliente_telefone || client?.telefone_whatsapp || client?.telefone || '-';
+    const clientDoc = order.cliente_cpf || client?.cpf_cnpj || '-';
+
+    const it = (order.itens && order.itens[0]) || {};
+    const s = it.specs3d || (calcResult && calcResult.specs3d) || {};
+    const subtotal = Number(order.valor_total || 0);
+    const desconto = Number(order.desconto || 0);
+    const totalFinal = Number(order.valor_final || subtotal);
+    const descPct = subtotal > 0 && desconto > 0 ? ((desconto / subtotal) * 100) : 0;
+    const dataEmissao = window.grafsisReports ? window.grafsisReports._fmtDate(order.created_at || new Date().toISOString()) : new Date().toLocaleDateString('pt-BR');
+    const prazoFmt = window.grafsisReports ? window.grafsisReports._fmtDate(order.previsao_entrega) : (order.previsao_entrega || 'A Combinar');
+    const condicoes = order.forma_pagamento || 'A Combinar';
+    const layoutImg = it.arte_url || order.foto_arte_url || '';
+
+    const logoHtml = company.logo
+      ? `<img src="${esc(company.logo)}" style="max-height:58px;max-width:160px;object-fit:contain;" alt="Logo">`
+      : '';
+
+    const bodyHtml = `
+      <div class="os-a4-page">
+        <div>
+          <!-- 1. Cabeçalho da Empresa + Número do Pedido -->
+          <div class="os-header">
+            <div style="display:flex;align-items:center;gap:14px;">
+              ${logoHtml}
+              <div>
+                <div style="font-size:18px;font-weight:900;color:#0f172a;">${esc(company.razao || company.name)}</div>
+                ${company.cnpj ? `<div style="font-size:11px;color:#475569;">CNPJ: ${esc(company.cnpj)}</div>` : ''}
+                ${companyAddr ? `<div style="font-size:11px;color:#64748b;">${esc(companyAddr)}</div>` : ''}
+                ${company.phone ? `<div style="font-size:11px;color:#475569;font-weight:700;">WhatsApp / Tel: ${esc(company.phone)}</div>` : ''}
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#6d28d9;letter-spacing:0.6px;">Pedido Comercial &bull; Impressão 3D</div>
+              <div style="font-size:24px;font-weight:900;color:#1e40af;font-family:monospace;">#${esc(order.numero || '')}</div>
+              <div style="font-size:11px;color:#64748b;">Emissão: <strong>${esc(dataEmissao)}</strong></div>
+            </div>
+          </div>
+
+          <!-- 2. Dados Completos do Cliente + Prazo + Condições -->
+          <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-bottom:16px;">
+            <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;">
+              <div style="font-size:10px;font-weight:800;text-transform:uppercase;color:#1e40af;margin-bottom:4px;">Dados do Cliente</div>
+              <div style="font-size:15px;font-weight:800;color:#0f172a;">${esc(order.cliente_nome || 'Consumidor Final')}</div>
+              <div style="font-size:12px;color:#475569;margin-top:3px;"><strong>CPF/CNPJ:</strong> ${esc(clientDoc)} &nbsp;|&nbsp; <strong>Contato:</strong> ${esc(clientPhone)}</div>
+              ${clientAddr ? `<div style="font-size:11px;color:#64748b;margin-top:2px;"><strong>Endereço:</strong> ${esc(clientAddr)}</div>` : ''}
+            </div>
+            <div style="background:#f0f9ff;border:1.5px solid #38bdf8;border-radius:10px;padding:12px 14px;">
+              <div style="font-size:10px;font-weight:800;text-transform:uppercase;color:#0369a1;margin-bottom:4px;">Prazo & Condições</div>
+              <div style="font-size:13px;color:#0f172a;"><strong>Prazo de Entrega:</strong> <span style="color:#b91c1c;font-weight:800;">${esc(prazoFmt)}</span></div>
+              <div style="font-size:12px;color:#0f172a;margin-top:4px;"><strong>Pagamento:</strong> ${esc(condicoes)}</div>
+              <div style="font-size:11px;color:#475569;margin-top:4px;"><strong>Atendente / Autorizado:</strong> ${esc(order.autorizo_producao || order.vendedor || 'Operador')}</div>
+            </div>
+          </div>
+
+          <!-- 3. Layout Anexado + Especificação Técnica 3D -->
+          <div style="display:flex;gap:18px;align-items:flex-start;margin-bottom:16px;">
+            <div style="flex:0 0 210px;">
+              ${layoutImg
+                ? `<img src="${esc(layoutImg)}" style="width:100%;max-height:240px;object-fit:contain;border:1.5px solid #cbd5e1;border-radius:10px;padding:6px;background:#fff;" alt="Layout 3D">`
+                : `<div style="padding:60px 14px;text-align:center;border:2px dashed #cbd5e1;border-radius:10px;color:#94a3b8;font-size:12px;font-weight:600;">Layout 3D<br>Sem imagem anexada</div>`
+              }
+              <div style="text-align:center;font-size:10px;font-family:monospace;color:#64748b;margin-top:4px;">ITEM #${esc(it.item_id || '')}</div>
+            </div>
+            <div style="flex:1;">
+              <table class="mgmt-table" style="margin-top:0;">
+                <thead>
+                  <tr>
+                    <th>Item / Especificação Impressão 3D</th>
+                    <th style="text-align:center;">Qtd</th>
+                    <th style="text-align:right;">Unitário</th>
+                    <th style="text-align:right;">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong style="font-size:13px;color:#0f172a;">${esc(it.produto_nome || 'Impressão 3D')}</strong>
+                      <div style="font-size:11px;color:#334155;margin-top:3px;">${esc(it.descricao || '')}</div>
+                      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;font-size:10px;">
+                        <span style="background:#f3e8ff;color:#6b21a8;padding:2px 6px;border-radius:4px;font-weight:700;">Material: ${esc(s.material === 'TPU' ? 'TPU/PTU' : (s.material || 'PLA'))}</span>
+                        <span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:700;">Filamento: ${esc(s.gramas || 0)}g/un</span>
+                        <span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-weight:700;">Tempo: ${esc(s.timeStr || '-')}</span>
+                        <span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:700;">Cores: ${esc(s.coresQtd || 1)}</span>
+                        <span style="background:#f1f5f9;color:#334155;padding:2px 6px;border-radius:4px;font-weight:700;">Camada: ${esc(s.qualidadeLabel || 'Padrão')}</span>
+                      </div>
+                    </td>
+                    <td style="text-align:center;font-weight:800;font-size:13px;">${Number(it.quantidade || 1)}</td>
+                    <td style="text-align:right;font-family:monospace;">R$ ${fmt(it.preco_unitario)}</td>
+                    <td style="text-align:right;font-family:monospace;font-weight:800;">R$ ${fmt(subtotal)}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <!-- Totais e Desconto -->
+              <div style="margin-top:12px;margin-left:auto;max-width:300px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 14px;font-size:13px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                  <span style="color:#475569;">Subtotal:</span>
+                  <strong style="font-family:monospace;">R$ ${fmt(subtotal)}</strong>
+                </div>
+                ${desconto > 0 ? `
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#b45309;">
+                    <span>Desconto (${descPct.toFixed(1).replace('.', ',')}%):</span>
+                    <strong style="font-family:monospace;">- R$ ${fmt(desconto)}</strong>
+                  </div>
+                ` : ''}
+                <div style="display:flex;justify-content:space-between;border-top:2px solid #0f172a;padding-top:6px;margin-top:6px;font-size:16px;color:#15803d;">
+                  <strong>TOTAL DO PEDIDO:</strong>
+                  <strong style="font-family:monospace;">R$ ${fmt(totalFinal)}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Termos e Condições Gerais -->
+          <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:10px 14px;font-size:11px;color:#78350f;line-height:1.5;">
+            <strong>Condições Gerais & Aprovação:</strong><br>
+            1. O prazo de entrega inicia-se após confirmação do pagamento/entrada e aprovação final do layout/arquivo 3D.<br>
+            2. Peças impressas em 3D (FDM/Resina) possuem características naturais de camadas conforme a resolução contratada (${esc(s.qualidadeLabel || 'Padrão')}).<br>
+            3. Pedido integrado ao controle de Ordem de Serviço (O.S.) e Protocolo de Entrega do sistema GRAFSIS.
+          </div>
+        </div>
+
+        <!-- 5. Assinaturas -->
+        <div class="os-footer">
+          <div class="sign-row" style="padding-top:14px;">
+            <div style="text-align:center;flex:1;">
+              ______________________________________________<br>
+              <strong>${esc(company.name)}</strong><br>
+              <span style="font-size:10px;color:#64748b;">Autorizado por: ${esc(order.autorizo_producao || order.vendedor || 'Operador')}</span>
+            </div>
+            <div style="text-align:center;flex:1;">
+              ______________________________________________<br>
+              <strong>${esc(order.cliente_nome || 'Cliente')}</strong><br>
+              <span style="font-size:10px;color:#64748b;">De acordo com layout, prazo e condições</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const html = window.grafsisReports.wrapA4DocumentHtml(`Pedido 3D #${order.numero || ''}`, bodyHtml);
+    if (window.salesModule && window.salesModule.openPrintDocument) {
+      window.salesModule.openPrintDocument(html, `Pedido-3D-${order.numero || ''}`);
     }
   }
 };
