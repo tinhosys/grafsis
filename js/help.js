@@ -6,6 +6,7 @@
 window.grafsisHelp = {
   PDF_PATH: 'docs/Manual_Usuario_GRAFSIS_v1.005.pdf',
   HTML_MANUAL_PATH: 'docs/manual-usuario.html',
+  APK_DOWNLOAD_URL: 'https://github.com/tinhosys/grafsis/releases/download/app-latest/GRAFSIS-Mobile.apk',
   activeTab: 'inicio',
   searchQuery: '',
   tourIndex: 0,
@@ -516,6 +517,9 @@ window.grafsisHelp = {
             <button type="button" onclick="grafsisHelp.downloadPdfManual()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow cursor-pointer">
               ⬇️ Baixar Manual em PDF
             </button>
+            <a href="${this.APK_DOWNLOAD_URL}" target="_blank" rel="noopener" class="block text-center w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow cursor-pointer">
+              📲 Baixar App Android (.APK)
+            </a>
             <button type="button" onclick="grafsisHelp.startTour()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 text-xs font-black cursor-pointer">
               ✨ Fazer Tour Interativo na Tela
             </button>

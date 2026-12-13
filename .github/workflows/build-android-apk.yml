@@ -1,0 +1,75 @@
+name: Build GRAFSIS Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar APK Release (GRAFSIS Mobile)
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Renomear APK gerado
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.005.apk
+          ls -lh dist/
+
+      - name: Publicar APK como Artifact do Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: GRAFSIS-Android-APK
+          path: android-app/dist/GRAFSIS-Mobile.apk
+          retention-days: 90
+
+      - name: Publicar APK em GitHub Release (Download Direto)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: GRAFSIS Mobile Android (v1.005)
+          body: |
+            Aplicativo Android nativo oficial do **GRAFSIS v1.005** (Kotlin + Jetpack Compose).
+
+            ### Funcionalidades embarcadas:
+            - **Login Nativo** (mesmo CPF e senha do `grafsis.com.br`)
+            - **Etapas do Pedido** (acompanhamento e avanço das 8 fases em tempo real)
+            - **Vendas / Novo Pedido** (com envio de link de aprovação pelo WhatsApp)
+            - **Calculadora m²** (integrada ao Catálogo e envio direto para Venda)
+            - **Calculadora 3D** (PLA, PETG, ABS, TPU, PLA Silk, Resina, limite de 50% de desconto e geração de Pedido 3D)
+
+            ### Como instalar no celular Android:
+            1. Baixe o arquivo **GRAFSIS-Mobile.apk** abaixo.
+            2. Toque no arquivo baixado e permita *"Instalar apps de fontes desconhecidas"* quando solicitado pelo Android.
+            3. Abra o app **GRAFSIS** e entre com seu CPF e senha de 4 dígitos.
+          files: |
+            android-app/dist/GRAFSIS-Mobile.apk
+            android-app/dist/GRAFSIS-v1.005.apk
+          make_latest: true
