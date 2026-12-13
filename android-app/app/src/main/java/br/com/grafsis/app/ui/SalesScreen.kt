@@ -36,7 +36,8 @@ fun SalesScreen(
     products: List<Product>,
     prefilledItem: OrderItem?,
     onClearPrefilledItem: () -> Unit,
-    onOrderCreated: (Order) -> Unit
+    onOrderCreated: (Order) -> Unit,
+    onOpenOrderDetail: (Order) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -46,6 +47,7 @@ fun SalesScreen(
     var tipoOp by remember { mutableStateOf("venda") }
 
     val items = remember { mutableStateListOf<OrderItem>() }
+    val attachments = remember { mutableStateListOf<OrderAttachment>() }
     LaunchedEffect(prefilledItem) {
         if (prefilledItem != null) {
             items.add(prefilledItem)
@@ -96,13 +98,21 @@ fun SalesScreen(
             color = GrafsisNavy
         )
 
-        // Tipo de Operação
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        // Tipo de Operação (1 linha sem quebra de texto)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("orcamento" to "Orçamento", "prevenda" to "Pré-Venda", "venda" to "Venda").forEach { (id, label) ->
                 FilterChip(
                     selected = tipoOp == id,
                     onClick = { tipoOp = id },
-                    label = { Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                    label = {
+                        Text(
+                            label,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -360,6 +370,14 @@ fun SalesScreen(
             }
         }
 
+        // Repositório da Operação (Fotos da Câmera, Galeria e Google Drive para apoio à produção)
+        RepositoryOperationCard(
+            attachments = attachments,
+            authorName = user.operador.ifBlank { user.nome },
+            onAddAttachment = { att -> attachments.add(att) },
+            onRemoveAttachment = { id -> attachments.removeAll { it.id == id } }
+        )
+
         if (feedback != null) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
@@ -368,24 +386,32 @@ fun SalesScreen(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(feedback!!, color = Color(0xFF065F46), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     if (lastSavedOrder != null) {
-                        Button(
-                            onClick = {
-                                val ord = lastSavedOrder!!
-                                val phone = selectedClient?.telefoneWhatsapp?.replace(Regex("\\D"), "") ?: ""
-                                val msg = "Olá ${ord.clienteNome}! Seu pedido #${ord.numero} no GRAFSIS foi registrado.\n" +
-                                    "Valor Total: ${ord.valorFinal.toBrl()}\n" +
-                                    "Acompanhe/Aprove: http://grafsis.com.br/#aprovacao?id=${ord.id}&modo=completo"
-                                val encoded = URLEncoder.encode(msg, "UTF-8")
-                                val url = if (phone.length >= 10) "https://wa.me/55$phone?text=$encoded"
-                                else "https://wa.me/?text=$encoded"
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Send, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Enviar Link no WhatsApp", fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    val ord = lastSavedOrder!!
+                                    val phone = ord.clienteTelefone.replace(Regex("\\D"), "")
+                                    val msg = "Olá *${ord.clienteNome}*! Seu pedido *#${ord.numero}* no GRAFSIS foi registrado.\n" +
+                                        "Valor Total: ${ord.valorFinal.toBrl()}\n" +
+                                        "🔑 PIN: *${ord.pinAutorizacao}*\n" +
+                                        "🔗 Acompanhe/Aprove: http://grafsis.com.br/#aprovacao?id=${ord.id}&modo=completo"
+                                    val encoded = URLEncoder.encode(msg, "UTF-8")
+                                    val url = if (phone.length >= 10) "https://wa.me/55$phone?text=$encoded"
+                                    else "https://wa.me/?text=$encoded"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Gerar Link / Zap", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = { onOpenOrderDetail(lastSavedOrder!!) },
+                                colors = ButtonDefaults.buttonColors(containerColor = GrafsisBlue),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Caixa / Recibo / Chat", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
@@ -412,6 +438,7 @@ fun SalesScreen(
                         tipoOperacao = tipoOp,
                         statusFase = faseInicial,
                         items = items.toList(),
+                        anexos = attachments.toList(),
                         discount = desconto,
                         valorEntrada = entrada,
                         previsaoEntrega = previsao,
@@ -420,8 +447,9 @@ fun SalesScreen(
                     saving = false
                     res.onSuccess { created ->
                         lastSavedOrder = created
-                        feedback = "Pedido #${created.numero} gravado na nuvem com sucesso!"
+                        feedback = "Pedido #${created.numero} gravado com sucesso! (${created.anexos.size} foto/anexo)"
                         items.clear()
+                        attachments.clear()
                         descontoStr = "0"
                         entradaStr = "0"
                         obs = ""

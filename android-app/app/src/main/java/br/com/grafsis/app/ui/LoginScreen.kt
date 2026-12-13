@@ -1,5 +1,6 @@
 package br.com.grafsis.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,13 +12,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import br.com.grafsis.app.R
 import br.com.grafsis.app.data.GrafsisUser
 import br.com.grafsis.app.data.SupabaseRepository
 import kotlinx.coroutines.launch
@@ -57,23 +62,18 @@ fun LoginScreen(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    color = GrafsisNavy,
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(
-                        text = "GRAFSIS",
-                        color = Color.White,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 22.sp,
-                        letterSpacing = 2.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                    )
-                }
+                Image(
+                    painter = painterResource(id = R.drawable.grafsis_logo),
+                    contentDescription = "Logo GRAFSIS",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(width = 180.dp, height = 110.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                )
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "App Mobile Nativo • v1.006",
+                    text = "App Mobile Nativo • v1.007",
                     color = Color(0xFF64748B),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold

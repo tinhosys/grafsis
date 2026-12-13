@@ -11,7 +11,18 @@ data class GrafsisUser(
     val login: String,
     val role: String,
     val empresaId: String
-)
+) {
+    fun canAccessFinance(): Boolean =
+        role.equals("ADMIN", ignoreCase = true) ||
+            role.equals("PROPRIETARIO", ignoreCase = true) ||
+            role.equals("GERENTE", ignoreCase = true)
+
+    fun canCreateOrders(): Boolean =
+        !role.equals("PRODUCAO", ignoreCase = true)
+
+    fun canViewValues(): Boolean =
+        !role.equals("PRODUCAO", ignoreCase = true)
+}
 
 data class Client(
     val id: String,
@@ -42,11 +53,30 @@ data class OrderItem(
     val valorTotal: Double = 0.0
 )
 
+data class OrderAttachment(
+    val id: String,
+    val tipo: String, // "foto" ou "drive"
+    val titulo: String,
+    val dataOrUrl: String, // Base64 JPEG ou URL do Google Drive
+    val autor: String = "",
+    val createdAt: String = ""
+)
+
+data class OrderChatEvent(
+    val id: String,
+    val tipo: String, // "fase", "chat", "pagamento", "anexo", "edicao"
+    val autor: String,
+    val perfil: String,
+    val mensagem: String,
+    val dataHora: String
+)
+
 data class Order(
     val id: String,
     val numero: String,
     val clienteId: String,
     val clienteNome: String,
+    val clienteTelefone: String = "",
     val tipoOperacao: String,
     val statusFase: String,
     val valorTotal: Double,
@@ -54,12 +84,32 @@ data class Order(
     val valorFinal: Double,
     val valorEntrada: Double,
     val valorRecebido: Double,
+    val formaPagamento: String = "Pix",
+    val statusPagamento: String = "pendente",
     val previsaoEntrega: String,
     val observacoes: String,
     val vendedor: String,
     val empresaId: String,
     val createdAt: String,
-    val itensCount: Int = 0
+    val itens: List<OrderItem> = emptyList(),
+    val anexos: List<OrderAttachment> = emptyList(),
+    val historico: List<OrderChatEvent> = emptyList(),
+    val pinAutorizacao: String = "4829",
+    val ultimoReciboCodigo: String = ""
+) {
+    val saldoRestante: Double
+        get() = (valorFinal - valorRecebido).coerceAtLeast(0.0)
+}
+
+data class FinanceEntry(
+    val id: String,
+    val tipo: String, // "receber" ou "pagar"
+    val descricao: String,
+    val valor: Double,
+    val dataVencimento: String,
+    val status: String, // "pendente" ou "pago"
+    val formaPagamento: String = "",
+    val pedidoId: String = ""
 )
 
 data class OrderPhase(

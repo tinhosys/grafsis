@@ -294,6 +294,7 @@ fun Calc3DScreen(
                             tipoOperacao = "venda",
                             statusFase = "aprovacao",
                             items = listOf(item),
+                            anexos = emptyList(),
                             discount = (res.totalSale - res.finalTotal).coerceAtLeast(0.0),
                             valorEntrada = 0.0,
                             previsaoEntrega = prazo,

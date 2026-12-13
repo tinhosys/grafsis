@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.005.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.007.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,22 +54,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.005)
+          name: GRAFSIS Mobile Android (v1.007)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.005** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.007** (Kotlin + Jetpack Compose).
 
-            ### Funcionalidades embarcadas:
-            - **Login Nativo** (mesmo CPF e senha do `grafsis.com.br`)
-            - **Etapas do Pedido** (acompanhamento e avanço das 8 fases em tempo real)
-            - **Vendas / Novo Pedido** (com envio de link de aprovação pelo WhatsApp)
-            - **Calculadora m²** (integrada ao Catálogo e envio direto para Venda)
-            - **Calculadora 3D** (PLA, PETG, ABS, TPU, PLA Silk, Resina, limite de 50% de desconto e geração de Pedido 3D)
-
-            ### Como instalar no celular Android:
-            1. Baixe o arquivo **GRAFSIS-Mobile.apk** abaixo.
-            2. Toque no arquivo baixado e permita *"Instalar apps de fontes desconhecidas"* quando solicitado pelo Android.
-            3. Abra o app **GRAFSIS** e entre com seu CPF e senha de 4 dígitos.
+            ### Novidades da v1.007:
+            - **Logo Oficial GRAFSIS** nas telas de Login e Cabeçalho
+            - **Repositório da Operação no App**: anexe fotos pela câmera, galeria ou links do Google Drive para apoio à produção
+            - **Ambiente Completo do Pedido**: edite pedidos, receba pagamentos no Caixa, gere **Recibo Digital** e envie **Link Técnico/Completo + PIN + Recibo** pelo WhatsApp
+            - **Produção & Chat Registrado**: movimente as 8 etapas e converse por chat com a equipe de produção com todos os passos gravados no histórico
+            - **Financeiro Mobile (RBAC)**: consulta e baixa de Contas a Receber/Pagar liberada conforme o perfil (`ADMIN`, `PROPRIETARIO`, `GERENTE`)
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.005.apk
+            android-app/dist/GRAFSIS-v1.007.apk
           make_latest: true

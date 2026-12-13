@@ -14,6 +14,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 object SupabaseRepository {
     const val DEFAULT_URL = "https://mirhgxsiwjuondnpekru.supabase.co"
@@ -40,7 +41,6 @@ object SupabaseRepository {
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    // Mesmos usuários padrão do js/auth.js (fallback quando tabela public.usuarios não existe na nuvem)
     private data class DefaultUser(
         val id: String,
         val operador: String,
@@ -73,6 +73,10 @@ object SupabaseRepository {
     private val defaultClients = listOf(
         Client("c-balcao", "Cliente Balcão / Avulso", "Balcão", "", "", "")
     )
+
+    fun nowBr(): String = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale("pt", "BR")).format(Date())
+    fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+    fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -117,7 +121,6 @@ object SupabaseRepository {
             val digits = input.replace(Regex("\\D"), "")
             val pass = password.trim()
 
-            // 1. Tenta autenticar na nuvem (Supabase tabela usuarios)
             try {
                 val req = baseRequest("usuarios?select=*").get().build()
                 client.newCall(req).execute().use { resp ->
@@ -154,19 +157,14 @@ object SupabaseRepository {
                         }
                     } else {
                         isCloudOnline = false
-                        cloudNotice = if (resp.code == 404) {
-                            "Modo Local (tabelas pendentes no Supabase)"
-                        } else {
-                            "Modo Local (HTTP ${resp.code})"
-                        }
+                        cloudNotice = if (resp.code == 404) "Modo Local" else "Modo Local (${resp.code})"
                     }
                 }
             } catch (_: Exception) {
                 isCloudOnline = false
-                cloudNotice = "Modo Local (sem acesso à nuvem)"
+                cloudNotice = "Modo Local"
             }
 
-            // 2. Fallback seguro para os usuários padrão oficiais do GRAFSIS (mesmo do js/auth.js)
             val localMatch = defaultUsers.firstOrNull { u ->
                 (digits.isNotEmpty() && u.cpf == digits) || u.login.equals(input, ignoreCase = true)
             }
@@ -187,14 +185,12 @@ object SupabaseRepository {
                     return@withContext Result.failure(Exception("Senha incorreta."))
                 }
             }
-
             Result.failure(Exception("CPF ou login não encontrado."))
         }
 
     suspend fun fetchClients(): Result<List<Client>> = withContext(Dispatchers.IO) {
         try {
-            val req = baseRequest("clientes?select=id,nome,apelido,cpf_cnpj,telefone_whatsapp,cidade&order=nome.asc")
-                .get().build()
+            val req = baseRequest("clientes?select=id,nome,apelido,cpf_cnpj,telefone_whatsapp,cidade&order=nome.asc").get().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val body = resp.body?.string() ?: "[]"
@@ -204,12 +200,9 @@ object SupabaseRepository {
                     return@withContext Result.success(parseClients(body))
                 }
             }
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
         val cached = loadLocalJson("cache_clients")
-        if (!cached.isNullOrBlank()) {
-            return@withContext Result.success(parseClients(cached))
-        }
+        if (!cached.isNullOrBlank()) return@withContext Result.success(parseClients(cached))
         Result.success(defaultClients)
     }
 
@@ -234,8 +227,7 @@ object SupabaseRepository {
 
     suspend fun fetchProducts(): Result<List<Product>> = withContext(Dispatchers.IO) {
         try {
-            val req = baseRequest("produtos?select=id,nome,categoria,tipo_cobranca,preco_base,unidade_medida&order=nome.asc")
-                .get().build()
+            val req = baseRequest("produtos?select=id,nome,categoria,tipo_cobranca,preco_base,unidade_medida&order=nome.asc").get().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val body = resp.body?.string() ?: "[]"
@@ -243,12 +235,9 @@ object SupabaseRepository {
                     return@withContext Result.success(parseProducts(body))
                 }
             }
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
         val cached = loadLocalJson("cache_products")
-        if (!cached.isNullOrBlank()) {
-            return@withContext Result.success(parseProducts(cached))
-        }
+        if (!cached.isNullOrBlank()) return@withContext Result.success(parseProducts(cached))
         Result.success(defaultProducts)
     }
 
@@ -274,8 +263,7 @@ object SupabaseRepository {
     suspend fun fetchOrders(clientsMap: Map<String, Client> = emptyMap()): Result<List<Order>> =
         withContext(Dispatchers.IO) {
             try {
-                val req = baseRequest("pedidos?select=*&order=created_at.desc&limit=150")
-                    .get().build()
+                val req = baseRequest("pedidos?select=*&order=created_at.desc&limit=150").get().build()
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
                         val body = resp.body?.string() ?: "[]"
@@ -285,17 +273,15 @@ object SupabaseRepository {
                         return@withContext Result.success(parseOrders(body, clientsMap))
                     } else {
                         isCloudOnline = false
-                        cloudNotice = if (resp.code == 404) "Modo Local (tabelas pendentes no Supabase)" else "Modo Local (HTTP ${resp.code})"
+                        cloudNotice = "Modo Local"
                     }
                 }
             } catch (_: Exception) {
                 isCloudOnline = false
-                cloudNotice = "Modo Local (Offline)"
+                cloudNotice = "Modo Local"
             }
             val cached = loadLocalJson("cache_orders")
-            if (!cached.isNullOrBlank()) {
-                return@withContext Result.success(parseOrders(cached, clientsMap))
-            }
+            if (!cached.isNullOrBlank()) return@withContext Result.success(parseOrders(cached, clientsMap))
             Result.success(emptyList())
         }
 
@@ -305,9 +291,66 @@ object SupabaseRepository {
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val cid = o.optString("cliente_id", "")
-            val cName = clientsMap[cid]?.nome
-                ?: o.optString("cliente_nome", "").ifBlank { "Cliente Balcão" }
+            val cliObj = clientsMap[cid]
+            val cName = cliObj?.nome ?: o.optString("cliente_nome", "").ifBlank { "Cliente Balcão" }
+            val cPhone = cliObj?.telefoneWhatsapp ?: o.optString("cliente_telefone", "")
+
+            val itensList = mutableListOf<OrderItem>()
             val itensArr = o.optJSONArray("itens")
+            if (itensArr != null) {
+                for (j in 0 until itensArr.length()) {
+                    val it = itensArr.optJSONObject(j) ?: continue
+                    itensList.add(
+                        OrderItem(
+                            descricao = it.optString("descricao", it.optString("descricao_item", "Item")),
+                            tipoCalculo = it.optString("tipo_calculo", "m2"),
+                            larguraX = it.optDouble("largura_x", 1.0),
+                            comprimentoY = it.optDouble("comprimento_y", 1.0),
+                            areaM2 = it.optDouble("area_m2", 1.0),
+                            quantidade = it.optDouble("quantidade", 1.0),
+                            precoUnitario = it.optDouble("preco_unitario", 0.0),
+                            valorTotal = it.optDouble("valor_total", 0.0)
+                        )
+                    )
+                }
+            }
+
+            val anexosList = mutableListOf<OrderAttachment>()
+            val anexosArr = o.optJSONArray("anexos_repo")
+            if (anexosArr != null) {
+                for (j in 0 until anexosArr.length()) {
+                    val a = anexosArr.optJSONObject(j) ?: continue
+                    anexosList.add(
+                        OrderAttachment(
+                            id = a.optString("id", UUID.randomUUID().toString()),
+                            tipo = a.optString("tipo", "foto"),
+                            titulo = a.optString("titulo", "Anexo"),
+                            dataOrUrl = a.optString("dataOrUrl", ""),
+                            autor = a.optString("autor", ""),
+                            createdAt = a.optString("createdAt", "")
+                        )
+                    )
+                }
+            }
+
+            val histList = mutableListOf<OrderChatEvent>()
+            val histArr = o.optJSONArray("historico")
+            if (histArr != null) {
+                for (j in 0 until histArr.length()) {
+                    val h = histArr.optJSONObject(j) ?: continue
+                    histList.add(
+                        OrderChatEvent(
+                            id = h.optString("id", "$i-$j"),
+                            tipo = h.optString("tipo", "fase"),
+                            autor = h.optString("autor", h.optString("usuario", "Sistema")),
+                            perfil = h.optString("perfil", ""),
+                            mensagem = h.optString("mensagem", h.optString("acao", "")),
+                            dataHora = h.optString("dataHora", h.optString("data", ""))
+                        )
+                    )
+                }
+            }
+
             list.add(
                 Order(
                     id = o.optString("id"),
@@ -316,77 +359,38 @@ object SupabaseRepository {
                     },
                     clienteId = cid,
                     clienteNome = cName,
+                    clienteTelefone = cPhone,
                     tipoOperacao = o.optString("tipo_operacao", o.optString("tipo", "venda")),
                     statusFase = o.optString("status_fase", "orcamento"),
                     valorTotal = o.optDouble("valor_total", 0.0),
                     desconto = o.optDouble("desconto", 0.0),
                     valorFinal = o.optDouble("valor_final", o.optDouble("valor_total", 0.0)),
                     valorEntrada = o.optDouble("valor_entrada", 0.0),
-                    valorRecebido = o.optDouble("valor_recebido", 0.0),
+                    valorRecebido = o.optDouble("valor_recebido", o.optDouble("valor_entrada", 0.0)),
+                    formaPagamento = o.optString("forma_pagamento", "Pix"),
+                    statusPagamento = o.optString("status_pagamento", "pendente"),
                     previsaoEntrega = o.optString("previsao_entrega", ""),
                     observacoes = o.optString("observacoes", ""),
                     vendedor = o.optString("vendedor", ""),
                     empresaId = o.optString("empresa_id", "001"),
                     createdAt = o.optString("created_at", ""),
-                    itensCount = itensArr?.length() ?: 0
+                    itens = itensList,
+                    anexos = anexosList,
+                    historico = histList,
+                    pinAutorizacao = o.optString("pin_autorizacao", "4829"),
+                    ultimoReciboCodigo = o.optString("ultimo_recibo_codigo", "")
                 )
             )
         }
         return list
     }
 
-    private fun appendLocalOrder(payload: JSONObject) {
-        val existing = try {
-            JSONArray(loadLocalJson("cache_orders") ?: "[]")
-        } catch (_: Exception) {
-            JSONArray()
-        }
-        val updated = JSONArray()
-        updated.put(payload)
-        for (i in 0 until existing.length()) {
-            updated.put(existing.get(i))
-        }
-        saveLocalJson("cache_orders", updated.toString())
-    }
-
-    private fun updateLocalOrderPhase(orderId: String, newPhaseId: String) {
-        val existing = try {
-            JSONArray(loadLocalJson("cache_orders") ?: "[]")
-        } catch (_: Exception) {
-            return
-        }
-        for (i in 0 until existing.length()) {
-            val o = existing.optJSONObject(i) ?: continue
-            if (o.optString("id") == orderId) {
-                o.put("status_fase", newPhaseId)
-                break
-            }
-        }
-        saveLocalJson("cache_orders", existing.toString())
-    }
-
-    suspend fun createOrder(
-        user: GrafsisUser,
-        clientObj: Client?,
-        tipoOperacao: String,
-        statusFase: String,
-        items: List<OrderItem>,
-        discount: Double,
-        valorEntrada: Double,
-        previsaoEntrega: String,
-        observacoes: String
-    ): Result<Order> = withContext(Dispatchers.IO) {
-        val id = UUID.randomUUID().toString()
-        val num = SimpleDateFormat("yyMMddHHmm", Locale.US).format(Date()).takeLast(6)
-        val subtotal = items.sumOf { it.valorTotal }
-        val valorFinal = (subtotal - discount).coerceAtLeast(0.0)
-        val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
-
+    private fun orderToJson(order: Order, includeLocalFields: Boolean): JSONObject {
         val itensJson = JSONArray()
-        items.forEachIndexed { idx, it ->
+        order.itens.forEachIndexed { idx, it ->
             itensJson.put(
                 JSONObject().apply {
-                    put("item_id", "${num}${String.format("%02d", idx + 1)}")
+                    put("item_id", "${order.numero}${String.format("%02d", idx + 1)}")
                     put("descricao", it.descricao)
                     put("descricao_item", it.descricao)
                     put("tipo_calculo", it.tipoCalculo)
@@ -401,38 +405,140 @@ object SupabaseRepository {
             )
         }
 
-        val payload = JSONObject().apply {
-            put("id", id)
-            put("numero", num)
-            if (clientObj != null && clientObj.id.isNotBlank() && !clientObj.id.startsWith("c-")) {
-                put("cliente_id", clientObj.id)
+        val histJson = JSONArray()
+        order.historico.forEach { ev ->
+            histJson.put(
+                JSONObject().apply {
+                    put("id", ev.id)
+                    put("tipo", ev.tipo)
+                    put("autor", ev.autor)
+                    put("perfil", ev.perfil)
+                    put("mensagem", ev.mensagem)
+                    put("dataHora", ev.dataHora)
+                }
+            )
+        }
+
+        val anexosJson = JSONArray()
+        order.anexos.forEach { a ->
+            anexosJson.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("tipo", a.tipo)
+                    put("titulo", a.titulo)
+                    put("dataOrUrl", a.dataOrUrl)
+                    put("autor", a.autor)
+                    put("createdAt", a.createdAt)
+                }
+            )
+        }
+
+        return JSONObject().apply {
+            put("id", order.id)
+            put("numero", order.numero)
+            if (order.clienteId.isNotBlank() && !order.clienteId.startsWith("c-")) {
+                put("cliente_id", order.clienteId)
             }
-            put("tipo", tipoOperacao)
-            put("tipo_operacao", tipoOperacao)
-            put("status_fase", statusFase)
-            put("valor_total", subtotal)
-            put("desconto", discount)
-            put("valor_final", valorFinal)
-            put("valor_entrada", valorEntrada)
-            put("valor_recebido", valorEntrada)
-            put("status_pagamento", if (valorEntrada >= valorFinal && valorFinal > 0) "pago" else "pendente")
-            if (previsaoEntrega.isNotBlank()) put("previsao_entrega", previsaoEntrega)
-            put("observacoes", observacoes)
-            put("vendedor", user.operador.ifBlank { user.nome })
-            put("empresa_id", user.empresaId.ifBlank { "001" })
+            put("tipo", order.tipoOperacao)
+            put("tipo_operacao", order.tipoOperacao)
+            put("status_fase", order.statusFase)
+            put("valor_total", order.valorTotal)
+            put("desconto", order.desconto)
+            put("valor_final", order.valorFinal)
+            put("valor_entrada", order.valorEntrada)
+            put("valor_recebido", order.valorRecebido)
+            put("forma_pagamento", order.formaPagamento)
+            put("status_pagamento", order.statusPagamento)
+            if (order.previsaoEntrega.isNotBlank()) put("previsao_entrega", order.previsaoEntrega)
+            put("observacoes", order.observacoes)
+            put("vendedor", order.vendedor)
+            put("empresa_id", order.empresaId)
             put("itens", itensJson)
+            put("historico", histJson)
+            put("updated_at", nowIso())
+            if (includeLocalFields) {
+                put("cliente_nome", order.clienteNome)
+                put("cliente_telefone", order.clienteTelefone)
+                put("created_at", order.createdAt)
+                put("anexos_repo", anexosJson)
+                put("pin_autorizacao", order.pinAutorizacao)
+                put("ultimo_recibo_codigo", order.ultimoReciboCodigo)
+            }
         }
+    }
 
-        val localPayload = JSONObject(payload.toString()).apply {
-            put("cliente_nome", clientObj?.nome ?: "Cliente Balcão")
-            put("created_at", nowIso)
+    private fun upsertLocalOrder(order: Order) {
+        val existing = try {
+            JSONArray(loadLocalJson("cache_orders") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
         }
+        val updated = JSONArray()
+        updated.put(orderToJson(order, includeLocalFields = true))
+        for (i in 0 until existing.length()) {
+            val o = existing.optJSONObject(i) ?: continue
+            if (o.optString("id") != order.id) {
+                updated.put(o)
+            }
+        }
+        saveLocalJson("cache_orders", updated.toString())
+    }
 
-        // Tenta gravar na nuvem primeiro; se falhar (ex: 404 PGRST205), grava no cache local
+    suspend fun createOrder(
+        user: GrafsisUser,
+        clientObj: Client?,
+        tipoOperacao: String,
+        statusFase: String,
+        items: List<OrderItem>,
+        anexos: List<OrderAttachment>,
+        discount: Double,
+        valorEntrada: Double,
+        previsaoEntrega: String,
+        observacoes: String
+    ): Result<Order> = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val num = SimpleDateFormat("yyMMddHHmm", Locale.US).format(Date()).takeLast(6)
+        val subtotal = items.sumOf { it.valorTotal }
+        val valorFinal = (subtotal - discount).coerceAtLeast(0.0)
+        val pin = Random.nextInt(1000, 9999).toString()
+        val initialEvent = OrderChatEvent(
+            id = UUID.randomUUID().toString(),
+            tipo = "fase",
+            autor = user.operador.ifBlank { user.nome },
+            perfil = user.role,
+            mensagem = "Pedido #$num criado via App Mobile (${GrafsisPhases.byId(statusFase).label}).",
+            dataHora = nowBr()
+        )
+
+        val order = Order(
+            id = id,
+            numero = num,
+            clienteId = clientObj?.id ?: "",
+            clienteNome = clientObj?.nome ?: "Cliente Balcão",
+            clienteTelefone = clientObj?.telefoneWhatsapp ?: "",
+            tipoOperacao = tipoOperacao,
+            statusFase = statusFase,
+            valorTotal = subtotal,
+            desconto = discount,
+            valorFinal = valorFinal,
+            valorEntrada = valorEntrada,
+            valorRecebido = valorEntrada,
+            statusPagamento = if (valorEntrada >= valorFinal && valorFinal > 0) "pago" else "pendente",
+            previsaoEntrega = previsaoEntrega,
+            observacoes = observacoes,
+            vendedor = user.operador.ifBlank { user.nome },
+            empresaId = user.empresaId.ifBlank { "001" },
+            createdAt = nowIso(),
+            itens = items,
+            anexos = anexos,
+            historico = listOf(initialEvent),
+            pinAutorizacao = pin
+        )
+
         try {
             val req = baseRequest("pedidos")
                 .addHeader("Prefer", "return=representation")
-                .post(payload.toString().toRequestBody(jsonMediaType))
+                .post(orderToJson(order, includeLocalFields = false).toString().toRequestBody(jsonMediaType))
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
@@ -440,48 +546,213 @@ object SupabaseRepository {
                     cloudNotice = "100% Conectado na Nuvem"
                 }
             }
-        } catch (_: Exception) {
+        } catch (_: Exception) {}
+
+        upsertLocalOrder(order)
+
+        if (valorFinal > 0) {
+            createFinanceEntry(
+                tipo = "receber",
+                descricao = "Pedido #${order.numero} - ${order.clienteNome}",
+                valor = valorFinal,
+                dataVencimento = previsaoEntrega.ifBlank { todayIso() },
+                status = if (valorEntrada >= valorFinal) "pago" else "pendente",
+                formaPagamento = order.formaPagamento,
+                pedidoId = order.id
+            )
         }
 
-        appendLocalOrder(localPayload)
-
-        Result.success(
-            Order(
-                id = id,
-                numero = num,
-                clienteId = clientObj?.id ?: "",
-                clienteNome = clientObj?.nome ?: "Cliente Balcão",
-                tipoOperacao = tipoOperacao,
-                statusFase = statusFase,
-                valorTotal = subtotal,
-                desconto = discount,
-                valorFinal = valorFinal,
-                valorEntrada = valorEntrada,
-                valorRecebido = valorEntrada,
-                previsaoEntrega = previsaoEntrega,
-                observacoes = observacoes,
-                vendedor = user.operador,
-                empresaId = user.empresaId,
-                createdAt = nowIso,
-                itensCount = items.size
-            )
-        )
+        Result.success(order)
     }
 
-    suspend fun updateOrderPhase(orderId: String, newPhaseId: String): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            try {
-                val payload = JSONObject().apply {
-                    put("status_fase", newPhaseId)
-                    put("updated_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date()))
+    suspend fun saveUpdatedOrder(order: Order): Result<Order> = withContext(Dispatchers.IO) {
+        try {
+            val req = baseRequest("pedidos?id=eq.${order.id}")
+                .patch(orderToJson(order, includeLocalFields = false).toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    isCloudOnline = true
+                    cloudNotice = "100% Conectado na Nuvem"
                 }
-                val req = baseRequest("pedidos?id=eq.$orderId")
-                    .patch(payload.toString().toRequestBody(jsonMediaType))
-                    .build()
-                client.newCall(req).execute().close()
-            } catch (_: Exception) {
             }
-            updateLocalOrderPhase(orderId, newPhaseId)
-            Result.success(Unit)
+        } catch (_: Exception) {}
+        upsertLocalOrder(order)
+        Result.success(order)
+    }
+
+    suspend fun updateOrderPhase(order: Order, newPhaseId: String, user: GrafsisUser): Result<Order> {
+        val oldLabel = GrafsisPhases.byId(order.statusFase).label
+        val newLabel = GrafsisPhases.byId(newPhaseId).label
+        val ev = OrderChatEvent(
+            id = UUID.randomUUID().toString(),
+            tipo = "fase",
+            autor = user.operador.ifBlank { user.nome },
+            perfil = user.role,
+            mensagem = "Movido de $oldLabel → $newLabel",
+            dataHora = nowBr()
+        )
+        val updated = order.copy(
+            statusFase = newPhaseId,
+            historico = order.historico + ev
+        )
+        return saveUpdatedOrder(updated)
+    }
+
+    suspend fun addChatMessage(order: Order, user: GrafsisUser, message: String): Result<Order> {
+        val ev = OrderChatEvent(
+            id = UUID.randomUUID().toString(),
+            tipo = "chat",
+            autor = user.operador.ifBlank { user.nome },
+            perfil = user.role,
+            mensagem = message.trim(),
+            dataHora = nowBr()
+        )
+        return saveUpdatedOrder(order.copy(historico = order.historico + ev))
+    }
+
+    suspend fun registerPayment(
+        order: Order,
+        amountReceivedNow: Double,
+        formaPagamento: String,
+        user: GrafsisUser
+    ): Result<Pair<Order, String>> {
+        val novoRecebido = (order.valorRecebido + amountReceivedNow).coerceAtMost(order.valorFinal)
+        val statusPg = if (novoRecebido >= order.valorFinal - 0.01 && order.valorFinal > 0) "pago" else "pendente"
+        val reciboCod = "REC-${order.numero}-${Random.nextInt(1000, 9999)}"
+        val ev = OrderChatEvent(
+            id = UUID.randomUUID().toString(),
+            tipo = "pagamento",
+            autor = user.operador.ifBlank { user.nome },
+            perfil = user.role,
+            mensagem = "Recebido ${amountReceivedNow.toBrl()} via $formaPagamento • Recibo $reciboCod",
+            dataHora = nowBr()
+        )
+        val updated = order.copy(
+            valorRecebido = novoRecebido,
+            formaPagamento = formaPagamento,
+            statusPagamento = statusPg,
+            ultimoReciboCodigo = reciboCod,
+            historico = order.historico + ev
+        )
+        saveUpdatedOrder(updated)
+        createFinanceEntry(
+            tipo = "receber",
+            descricao = "Recebimento Pedido #${order.numero} (${formaPagamento}) - ${order.clienteNome}",
+            valor = amountReceivedNow,
+            dataVencimento = todayIso(),
+            status = "pago",
+            formaPagamento = formaPagamento,
+            pedidoId = order.id
+        )
+        return Result.success(updated to reciboCod)
+    }
+
+    // ==================== FINANCEIRO ====================
+    suspend fun fetchFinance(): Result<List<FinanceEntry>> = withContext(Dispatchers.IO) {
+        try {
+            val req = baseRequest("financeiro_lancamentos?select=*&order=data_vencimento.desc&limit=150").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val body = resp.body?.string() ?: "[]"
+                    saveLocalJson("cache_finance", body)
+                    return@withContext Result.success(parseFinance(body))
+                }
+            }
+        } catch (_: Exception) {}
+        val cached = loadLocalJson("cache_finance")
+        if (!cached.isNullOrBlank()) return@withContext Result.success(parseFinance(cached))
+        Result.success(emptyList())
+    }
+
+    private fun parseFinance(raw: String): List<FinanceEntry> {
+        val arr = JSONArray(raw)
+        val list = mutableListOf<FinanceEntry>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(
+                FinanceEntry(
+                    id = o.optString("id"),
+                    tipo = o.optString("tipo", "receber"),
+                    descricao = o.optString("descricao", "Lançamento"),
+                    valor = o.optDouble("valor", 0.0),
+                    dataVencimento = o.optString("data_vencimento", ""),
+                    status = o.optString("status", "pendente"),
+                    formaPagamento = o.optString("forma_pagamento", ""),
+                    pedidoId = o.optString("pedido_id", "")
+                )
+            )
         }
+        return list
+    }
+
+    suspend fun createFinanceEntry(
+        tipo: String,
+        descricao: String,
+        valor: Double,
+        dataVencimento: String,
+        status: String = "pendente",
+        formaPagamento: String = "",
+        pedidoId: String = ""
+    ): Result<FinanceEntry> = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val entry = FinanceEntry(
+            id = id,
+            tipo = tipo,
+            descricao = descricao,
+            valor = valor,
+            dataVencimento = dataVencimento,
+            status = status,
+            formaPagamento = formaPagamento,
+            pedidoId = pedidoId
+        )
+        val payload = JSONObject().apply {
+            put("id", id)
+            put("tipo", tipo)
+            put("descricao", descricao)
+            put("valor", valor)
+            put("data_vencimento", dataVencimento)
+            put("status", status)
+            if (formaPagamento.isNotBlank()) put("forma_pagamento", formaPagamento)
+            if (pedidoId.isNotBlank()) put("pedido_id", pedidoId)
+        }
+        try {
+            val req = baseRequest("financeiro_lancamentos")
+                .addHeader("Prefer", "return=representation")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().close()
+        } catch (_: Exception) {}
+
+        val existing = try { JSONArray(loadLocalJson("cache_finance") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val updated = JSONArray().apply { put(payload) }
+        for (i in 0 until existing.length()) updated.put(existing.get(i))
+        saveLocalJson("cache_finance", updated.toString())
+
+        Result.success(entry)
+    }
+
+    suspend fun markFinancePaid(entryId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("status", "pago")
+                put("data_pagamento", todayIso())
+            }
+            val req = baseRequest("financeiro_lancamentos?id=eq.$entryId")
+                .patch(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().close()
+        } catch (_: Exception) {}
+
+        val existing = try { JSONArray(loadLocalJson("cache_finance") ?: "[]") } catch (_: Exception) { JSONArray() }
+        for (i in 0 until existing.length()) {
+            val o = existing.optJSONObject(i) ?: continue
+            if (o.optString("id") == entryId) {
+                o.put("status", "pago")
+                break
+            }
+        }
+        saveLocalJson("cache_finance", existing.toString())
+        Result.success(Unit)
+    }
 }

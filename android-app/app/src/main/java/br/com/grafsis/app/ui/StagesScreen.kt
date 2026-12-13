@@ -1,5 +1,6 @@
 package br.com.grafsis.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.grafsis.app.data.GrafsisPhases
+import br.com.grafsis.app.data.GrafsisUser
 import br.com.grafsis.app.data.Order
 import br.com.grafsis.app.data.SupabaseRepository
 import br.com.grafsis.app.data.toBrl
@@ -27,11 +29,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun StagesScreen(
+    user: GrafsisUser,
     orders: List<Order>,
     canViewValues: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onPhaseUpdated: (orderId: String, newPhaseId: String) -> Unit
+    onOrderUpdated: (Order) -> Unit,
+    onOpenOrderDetail: (Order) -> Unit
 ) {
     var selectedPhaseId by remember { mutableStateOf("ALL") }
     var search by remember { mutableStateOf("") }
@@ -127,7 +131,9 @@ fun StagesScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         elevation = CardDefaults.cardElevation(2.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenOrderDetail(ord) }
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
@@ -173,8 +179,8 @@ fun StagesScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Prazo: ${ord.previsaoEntrega.ifBlank { "A combinar" }}",
-                                    fontSize = 12.sp,
+                                    text = "Prazo: ${ord.previsaoEntrega.ifBlank { "A combinar" }} • 📷 ${ord.anexos.size} • 💬 ${ord.historico.size}",
+                                    fontSize = 11.sp,
                                     color = Color(0xFF475569)
                                 )
                                 if (canViewValues) {
@@ -186,6 +192,13 @@ fun StagesScreen(
                                     )
                                 }
                             }
+
+                            Text(
+                                text = "Toque no card para Editar, Fotos, Caixa/Recibo, WhatsApp e Chat",
+                                fontSize = 10.sp,
+                                color = GrafsisBlue,
+                                fontWeight = FontWeight.SemiBold
+                            )
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
@@ -199,9 +212,9 @@ fun StagesScreen(
                                             busyOrderId = ord.id
                                             errorMsg = null
                                             scope.launch {
-                                                val r = SupabaseRepository.updateOrderPhase(ord.id, prev.id)
+                                                val r = SupabaseRepository.updateOrderPhase(ord, prev.id, user)
                                                 busyOrderId = null
-                                                r.onSuccess { onPhaseUpdated(ord.id, prev.id) }
+                                                r.onSuccess { upd -> onOrderUpdated(upd) }
                                                     .onFailure { errorMsg = it.message }
                                             }
                                         }
@@ -221,9 +234,9 @@ fun StagesScreen(
                                             busyOrderId = ord.id
                                             errorMsg = null
                                             scope.launch {
-                                                val r = SupabaseRepository.updateOrderPhase(ord.id, next.id)
+                                                val r = SupabaseRepository.updateOrderPhase(ord, next.id, user)
                                                 busyOrderId = null
-                                                r.onSuccess { onPhaseUpdated(ord.id, next.id) }
+                                                r.onSuccess { upd -> onOrderUpdated(upd) }
                                                     .onFailure { errorMsg = it.message }
                                             }
                                         }
