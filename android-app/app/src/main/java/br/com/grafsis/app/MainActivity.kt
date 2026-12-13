@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SupabaseRepository.init(this)
         val prefs = getSharedPreferences("grafsis_mobile_prefs", Context.MODE_PRIVATE)
         val savedCpf = prefs.getString("last_cpf", "") ?: ""
 
@@ -98,9 +99,9 @@ fun GrafsisMobileApp(
                     Column {
                         Text("GRAFSIS Mobile", fontWeight = FontWeight.Black, fontSize = 17.sp)
                         Text(
-                            "${user.operador} • ${user.role} • v1.005",
+                            "${user.operador} • ${user.role} • ${if (SupabaseRepository.isCloudOnline) "Nuvem OK" else "Modo Local"}",
                             fontSize = 11.sp,
-                            color = Color(0xFF93C5FD)
+                            color = if (SupabaseRepository.isCloudOnline) Color(0xFF86EFAC) else Color(0xFFFDE68A)
                         )
                     }
                 },

@@ -12,8 +12,8 @@ android {
         applicationId = "br.com.grafsis.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1005
-        versionName = "1.005"
+        versionCode = 1006
+        versionName = "1.006"
     }
 
     buildTypes {

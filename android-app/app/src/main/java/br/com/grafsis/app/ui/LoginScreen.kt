@@ -31,6 +31,9 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showServerDialog by remember { mutableStateOf(false) }
+    var serverUrl by remember { mutableStateOf(SupabaseRepository.currentUrl) }
+    var serverKey by remember { mutableStateOf(SupabaseRepository.currentKey) }
     val scope = rememberCoroutineScope()
 
     Box(
@@ -70,7 +73,7 @@ fun LoginScreen(
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "App Mobile Nativo • v1.005",
+                    text = "App Mobile Nativo • v1.006",
                     color = Color(0xFF64748B),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
@@ -153,7 +156,15 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
+                TextButton(onClick = { showServerDialog = true }) {
+                    Text(
+                        text = "⚙️ Configurar Servidor Supabase",
+                        color = GrafsisBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Text(
                     text = "Sincronizado 100% Online • grafsis.com.br",
                     color = Color(0xFF94A3B8),
@@ -161,5 +172,37 @@ fun LoginScreen(
                 )
             }
         }
+    }
+
+    if (showServerDialog) {
+        AlertDialog(
+            onDismissRequest = { showServerDialog = false },
+            title = { Text("Servidor Supabase", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = serverUrl,
+                        onValueChange = { serverUrl = it },
+                        label = { Text("Project URL") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = serverKey,
+                        onValueChange = { serverKey = it },
+                        label = { Text("Anon Key") },
+                        maxLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    SupabaseRepository.updateServerConfig(serverUrl, serverKey)
+                    showServerDialog = false
+                }) { Text("Salvar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showServerDialog = false }) { Text("Cancelar") }
+            }
+        )
     }
 }
