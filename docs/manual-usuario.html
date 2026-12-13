@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Manual do Usuário — GRAFSIS v1.005</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 16mm 15mm 18mm 15mm;
+      @bottom-left {
+        content: "GRAFSIS v1.005 — Manual do Usuário • grafsis.com.br";
+        font-family: "Segoe UI", Inter, Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: "Segoe UI", Inter, Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #64748b;
+      }
+    }
+    @page :first {
+      margin: 0;
+      @bottom-left { content: none; }
+      @bottom-right { content: none; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      color: #1e293b;
+      font-size: 10pt;
+      line-height: 1.5;
+      background: #ffffff;
+    }
+
+    /* CAPA */
+    .cover {
+      width: 100%;
+      height: 297mm;
+      background: linear-gradient(155deg, #071933 0%, #0b2545 48%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 28mm 22mm 22mm 22mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      position: relative;
+      overflow: hidden;
+    }
+    .cover-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 18mm;
+    }
+    .cover-bar span {
+      height: 5px;
+      border-radius: 99px;
+      flex: 1;
+    }
+    .c-cyan { background: #00aeef; }
+    .c-magenta { background: #ec008c; }
+    .c-yellow { background: #fff200; }
+    .c-emerald { background: #10b981; }
+
+    .cover-badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      color: #bae6fd;
+      font-size: 9.5pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 10mm;
+    }
+    .cover h1 {
+      font-size: 34pt;
+      line-height: 1.1;
+      margin: 0 0 6mm 0;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+    .cover .subtitle {
+      font-size: 14pt;
+      color: #cbd5e1;
+      max-width: 155mm;
+      margin: 0 0 12mm 0;
+      font-weight: 400;
+    }
+    .cover-cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 8mm;
+    }
+    .cover-card {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 11px 14px;
+    }
+    .cover-card strong {
+      display: block;
+      font-size: 9.5pt;
+      color: #7dd3fc;
+      margin-bottom: 3px;
+    }
+    .cover-card span {
+      font-size: 8.8pt;
+      color: #e2e8f0;
+    }
+    .cover-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+      padding-top: 7mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      font-size: 9pt;
+      color: #cbd5e1;
+    }
+    .cover-footer strong { color: #ffffff; }
+
+    /* TIPOGRAFIA */
+    h2 {
+      font-size: 15pt;
+      font-weight: 800;
+      color: #0b2545;
+      border-bottom: 2.5px solid #2563eb;
+      padding-bottom: 4px;
+      margin: 18px 0 10px 0;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 11.5pt;
+      font-weight: 700;
+      color: #1d4ed8;
+      margin: 13px 0 6px 0;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 8px 0; }
+    ul, ol { margin: 4px 0 10px 0; padding-left: 18px; }
+    li { margin-bottom: 4px; }
+
+    .section-break { page-break-before: always; }
+    .avoid-break { page-break-inside: avoid; }
+
+    /* SUMÁRIO */
+    .toc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px 16px;
+      margin: 10px 0 16px 0;
+    }
+    .toc-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 9.2pt;
+    }
+    .toc-item strong { color: #1d4ed8; }
+
+    /* CALLOUTS */
+    .box {
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 9px 0;
+      font-size: 9.3pt;
+      page-break-inside: avoid;
+    }
+    .box-info { background: #eff6ff; border-left: 4px solid #2563eb; }
+    .box-tip { background: #ecfdf5; border-left: 4px solid #10b981; }
+    .box-warn { background: #fffbeb; border-left: 4px solid #f59e0b; }
+    .box strong { color: #0f172a; }
+
+    /* TABELAS */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px 0;
+      font-size: 8.8pt;
+      page-break-inside: avoid;
+    }
+    th {
+      background: #0b2545;
+      color: #ffffff;
+      text-align: left;
+      padding: 7px 8px;
+      font-weight: 700;
+    }
+    td {
+      border: 1px solid #e2e8f0;
+      padding: 6px 8px;
+      vertical-align: top;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+
+    /* FLUXO FASES */
+    .phases {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin: 8px 0 12px 0;
+      page-break-inside: avoid;
+    }
+    .phase-chip {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 8px;
+      background: #f8fafc;
+      font-size: 8.5pt;
+    }
+    .phase-chip .num {
+      display: inline-block;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 800;
+      width: 18px;
+      height: 18px;
+      line-height: 18px;
+      text-align: center;
+      border-radius: 50%;
+      margin-right: 5px;
+      font-size: 8pt;
+    }
+    .phase-chip b { color: #0f172a; }
+    .phase-chip small { display: block; color: #475569; margin-top: 3px; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 8pt;
+      font-weight: 700;
+      background: #e0e7ff;
+      color: #1e40af;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
+      background: #f1f5f9;
+      font-family: Consolas, monospace;
+      font-size: 8.5pt;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== CAPA ==================== -->
+  <section class="cover">
+    <div>
+      <div class="cover-bar">
+        <span class="c-cyan"></span>
+        <span class="c-magenta"></span>
+        <span class="c-yellow"></span>
+        <span class="c-emerald"></span>
+      </div>
+      <div class="cover-badge">Documentação Oficial • Versão v1.005</div>
+      <h1>Manual do Usuário<br>GRAFSIS</h1>
+      <p class="subtitle">
+        Sistema completo para gestão de Comunicação Visual, Gráfica Rápida, Brindes, Estamparia e Impressão 3D — 100% Online em Nuvem.
+      </p>
+
+      <div class="cover-cards">
+        <div class="cover-card">
+          <strong>Vendas, Orçamentos &amp; Caixa</strong>
+          <span>Cálculo por m², metro linear, unidade e 3D; parcelamento até 6x e cobrança Pix/Cartão.</span>
+        </div>
+        <div class="cover-card">
+          <strong>Mural Kanban &amp; O.S. Técnica</strong>
+          <span>Esteira com 8 fases industriais, filtros semanais e O.S. A4 sem valores financeiros.</span>
+        </div>
+        <div class="cover-card">
+          <strong>Portal de Aprovação Online</strong>
+          <span>Aprovação digital sem senha via WhatsApp com PIN de 4 dígitos, dispositivo e GPS.</span>
+        </div>
+        <div class="cover-card">
+          <strong>Relatórios A4 &amp; Governança</strong>
+          <span>5 relatórios gerenciais imprimíveis, controle RBAC por perfil e Livro de Ocorrências.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cover-footer">
+      <div>
+        <div><strong>Endereço do Sistema:</strong> http://grafsis.com.br/</div>
+        <div><strong>Suporte Técnico WhatsApp:</strong> (69) 99922-1336</div>
+      </div>
+      <div style="text-align:right;">
+        <div><strong>Edição:</strong> v1.005</div>
+        <div><strong>Atualizado em:</strong> Dezembro de 2026</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SUMÁRIO ==================== -->
+  <h2>Sumário do Manual</h2>
+  <p>Este manual descreve todas as telas, botões, regras de negócio e fluxos operacionais do <strong>GRAFSIS v1.005</strong>.</p>
+  <div class="toc-grid">
+    <div class="toc-item"><strong>01.</strong> Acesso, Login e Segurança</div>
+    <div class="toc-item"><strong>08.</strong> Cadastro de Clientes</div>
+    <div class="toc-item"><strong>02.</strong> Mapa da Interface e Ajuda (F1)</div>
+    <div class="toc-item"><strong>09.</strong> Catálogo de Produtos e Fornecedores</div>
+    <div class="toc-item"><strong>03.</strong> Perfis de Acesso e Permissões (RBAC)</div>
+    <div class="toc-item"><strong>10.</strong> Calculadora m² e Calculadora 3D</div>
+    <div class="toc-item"><strong>04.</strong> Dashboard (Visão Geral)</div>
+    <div class="toc-item"><strong>11.</strong> Central de Relatórios Gerenciais A4</div>
+    <div class="toc-item"><strong>05.</strong> Operação / Pedidos, Caixa e Documentos</div>
+    <div class="toc-item"><strong>12.</strong> Financeiro (Contas a Pagar e Receber)</div>
+    <div class="toc-item"><strong>06.</strong> Mural de Serviços (Kanban 8 Fases)</div>
+    <div class="toc-item"><strong>13.</strong> Configurações, Auditoria, Perfil e Nuvem</div>
+    <div class="toc-item"><strong>07.</strong> Portal de Aprovação Online e WhatsApp</div>
+    <div class="toc-item"><strong>14.</strong> Tutoriais Passo a Passo e FAQ</div>
+  </div>
+
+  <div class="box box-tip">
+    <strong>Ajuda sempre à mão dentro do sistema:</strong> Clique no seu perfil (canto superior direito) e selecione <strong>Ajuda e Tutorial</strong> (logo abaixo de <em>Modo Dia / Noite</em>), ou pressione a tecla <span class="kbd">F1</span> em qualquer tela para abrir a Central de Ajuda, iniciar o Tour Guiado interativo ou baixar este PDF.
+  </div>
+
+  <!-- ==================== SEÇÃO 1 ==================== -->
+  <h2>1. Acesso, Login e Segurança</h2>
+  <p>O GRAFSIS opera em navegador web (computador, tablet ou celular) sincronizado <strong>100% online</strong> com o banco de dados em nuvem (Supabase).</p>
+  <ul>
+    <li><strong>Login por CPF + Senha de 4 dígitos:</strong> Na tela inicial, informe o CPF do operador (máscara automática <code>000.000.000-00</code>) ou login cadastrado e a senha numérica de 4 dígitos.</li>
+    <li><strong>Senha Temporária Padrão (<code>0000</code>):</strong> Operadores recém-cadastrados iniciam com a senha temporária <code>0000</code>, com contador rigoroso de <strong>10 acessos</strong>. Antes de esgotar as tentativas, altere para sua senha pessoal em <em>Menu do Usuário → Meu Perfil e Senha</em>.</li>
+    <li><strong>Lembrar-me:</strong> Salva o CPF informado para agilizar os próximos logins no equipamento.</li>
+    <li><strong>Vínculo Automático de Empresa:</strong> Ao autenticar, o sistema identifica e ativa automaticamente a gráfica vinculada ao operador.</li>
+    <li><strong>Painel Exclusivo do Proprietário:</strong> Operadores com perfil <code>PROPRIETARIO</code> podem clicar diretamente na <strong>logomarca da gráfica</strong> no canto superior esquerdo do cabeçalho para abrir o Painel de Gestão do Proprietário (dados da empresa, equipe, indicadores e Mercado Pago).</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 2 ==================== -->
+  <h2>2. Mapa da Interface e Ajuda (F1)</h2>
+  <h3>2.1 Cabeçalho Superior</h3>
+  <table>
+    <thead>
+      <tr><th style="width:26%;">Elemento</th><th>Função</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Logomarca da Gráfica</strong></td><td>Exibe a identidade da empresa ativa. Clique (perfil Proprietário) para abrir o Painel Exclusivo.</td></tr>
+      <tr><td><strong>Badge de Versão (<code>v1.005</code>)</strong></td><td>Mostra a versão atual e abre o histórico de <em>Notas de Versão</em> ao clicar.</td></tr>
+      <tr><td><strong>+ NOVO PEDIDO</strong></td><td>Botão azul principal para abrir imediatamente o formulário de Nova Operação (Orçamento/Pré-Venda/Venda).</td></tr>
+      <tr><td><strong>Navegação Rápida</strong></td><td>Atalhos diretos para <strong>Dashboard</strong>, <strong>Clientes</strong>, <strong>Pedidos</strong>, <strong>Mural</strong> e <strong>Catálogo</strong>.</td></tr>
+      <tr><td><strong>Calc. m² / 3D / Relatórios</strong></td><td>Ferramentas rápidas: Calculadora de Metro Quadrado, Calculadora de Impressão 3D e Central de Relatórios A4.</td></tr>
+      <tr><td><strong>Dia / Noite</strong></td><td>Alterna instantaneamente entre o modo Claro (Dia) e Escuro (Noite).</td></tr>
+      <tr><td><strong>Sino de Notificações</strong></td><td>Exibe contador e lista em tempo real das aprovações digitais enviadas por clientes via WhatsApp e prazos.</td></tr>
+      <tr><td><strong>Menu do Usuário (Topo Direito)</strong></td><td>Contém: <em>Modo Dia / Noite</em>, <strong>Ajuda e Tutorial (F1)</strong>, <em>Meu Perfil e Senha</em>, <em>Configurações / Admin</em>, <em>Livro de Ocorrências (Auditoria)</em>, <em>Notas de Versão</em> e <em>Sair do Sistema</em>.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 Menu Lateral (Sidebar) e Barra Inferior</h3>
+  <ul>
+    <li><strong>Menu Lateral:</strong> Agrupa <em>Dashboard</em>, <em>Mural de serviços</em>, <em>Operação / pedidos</em>, <em>Clientes</em>, <em>Catálogo</em>, <em>Fornecedores / Grupos</em>, <em>Financeiro</em>, <em>Notificações e Prazos</em>, <em>Portal de aprovação</em>, <em>Relatórios A4</em> e <em>Configurações</em>.</li>
+    <li><strong>Indicador de Nuvem:</strong> Exibe em verde <strong>100% CONECTADO</strong> quando a nuvem Supabase está operacional, ou alerta vermelho caso haja queda de internet.</li>
+    <li><strong>Suporte pelo WhatsApp:</strong> Botão fixo no rodapé do menu lateral para falar com o suporte técnico <code>(69) 99922-1336</code>.</li>
+    <li><strong>Barra Inferior (Monitor de Notícias):</strong> Mostra data/hora em tempo real e feed de destaques (Roxo News), com opção de ocultar ou configurar o feed.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 3 ==================== -->
+  <h2 class="section-break">3. Perfis de Acesso e Permissões (RBAC)</h2>
+  <p>O GRAFSIS implementa controle de acesso baseado em papéis (RBAC) em 5 níveis hierárquicos:</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:16%;">Perfil</th>
+        <th style="width:28%;">Abas Liberadas</th>
+        <th>Principais Permissões e Restrições</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>ADMIN</strong><br><small>Admin do Sistema</small></td>
+        <td>Todas (inclui Empresas/Tenants e Configurações Master)</td>
+        <td>Soberania total: gerencia múltiplas empresas, banco Supabase, usuários, financeiro, exclusões, edição pós-registro e Livro de Ocorrências.</td>
+      </tr>
+      <tr>
+        <td><strong>PROPRIETARIO</strong><br><small>Proprietário</small></td>
+        <td>Dashboard, Mural, Pedidos, Catálogo, Clientes, Fornecedores, Financeiro, Painel Proprietário</td>
+        <td>Soberania na sua gráfica: gerencia equipe, dados da empresa, Mercado Pago, financeiro, exclusões, edição pós-registro e Livro de Ocorrências.</td>
+      </tr>
+      <tr>
+        <td><strong>GERENTE</strong><br><small>Gerente Geral</small></td>
+        <td>Dashboard, Mural, Pedidos, Catálogo, Clientes, Fornecedores, Financeiro</td>
+        <td>Operação completa + custos, financeiro, exclusões e <strong>Chave ON/OFF de Edição</strong> em pedidos já registrados. Não acessa Configurações Master/Usuários.</td>
+      </tr>
+      <tr>
+        <td><strong>VENDAS</strong><br><small>Comercial</small></td>
+        <td>Dashboard, Pedidos, Mural, Catálogo, Clientes</td>
+        <td>Cria e acompanha orçamentos, pré-vendas e vendas; usa calculadoras e envia links de aprovação. Sem acesso a financeiro, custos internos ou exclusões.</td>
+      </tr>
+      <tr>
+        <td><strong>PRODUCAO</strong><br><small>Operador Oficina</small></td>
+        <td>Dashboard, Mural de Serviços</td>
+        <td>Foco total em chão de fábrica: acompanha o Kanban, avança fases e imprime O.S. técnica <strong>sem valores financeiros</strong>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ==================== SEÇÃO 4 ==================== -->
+  <h2>4. Dashboard (Visão Geral)</h2>
+  <p>Tela inicial após o login. Apresenta um resumo instantâneo da operação da gráfica:</p>
+  <ul>
+    <li>Total de pedidos registrados, pedidos ativos em produção, clientes cadastrados e indicadores de faturamento/pendências (respeitando o perfil do operador).</li>
+    <li>Atalhos diretos para abrir a listagem de pedidos, criar um novo pedido ou consultar o Mural de Serviços.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 5 ==================== -->
+  <h2>5. Operação / Pedidos, Caixa e Documentos</h2>
+  <h3>5.1 Listagem e Filtro Avançado de Pedidos</h3>
+  <p>Acessível em <strong>Pedidos</strong> (topo) ou <strong>Operação / pedidos</strong> (menu lateral). Permite filtrar por:</p>
+  <ul>
+    <li><strong>Cliente</strong> (nome ou CPF/CNPJ), <strong>Produto (Itens)</strong>, <strong>Status / Fase</strong> (fases 1 a 8), <strong>Saldo Financeiro</strong> (Todos, Apenas c/ Saldo Devedor, Totalmente Pagos) e <strong>Período</strong> (Data Início e Data Fim).</li>
+    <li>Botão <strong>Limpar Todos os Parâmetros</strong> restaura a listagem completa em um clique.</li>
+    <li>Cada linha exibe: <em>Data</em>, <em>Código (#ID)</em>, <em>Cliente</em>, <em>Valor Total / Falta / Entrada</em>, <em>Fase Atual</em> e ícones rápidos de ação: <strong>Compartilhar (WhatsApp/Link)</strong>, <strong>Visualizar</strong>, <strong>Editar</strong>, <strong>Imprimir</strong>, <strong>Duplicar</strong> e <strong>Excluir</strong> (conforme permissão).</li>
+  </ul>
+
+  <h3>5.2 Formulário de Novo Pedido / Edição</h3>
+  <ol>
+    <li><strong>Seleção do Cliente e #ID Antecipado:</strong> Antes de selecionar o cliente, o pedido mostra <code>#NOVO</code>. Assim que o cliente é escolhido, o sistema gera automaticamente o próximo <strong>#ID sequencial oficial</strong> e verifica se o cliente está bloqueado ou com cadastro desatualizado (&gt; 365 dias).</li>
+    <li><strong>Tipo de Operação:</strong> <code>Orçamento</code>, <code>Pré-Venda</code>, <code>Venda</code>, <code>Patrocínio</code> ou <code>Permuta</code> (Patrocínio e Permuta seguem regras gerenciais).</li>
+    <li><strong>Montagem de Itens:</strong> Selecione produtos do catálogo ou digite itens sob medida. O cálculo aceita:
+      <ul>
+        <li><strong>Metro Quadrado (m²):</strong> Largura × Altura × Quantidade × Preço/m².</li>
+        <li><strong>Metro Linear:</strong> Comprimento × Quantidade × Preço linear.</li>
+        <li><strong>Unidade:</strong> Quantidade × Preço unitário (brindes, cartões, camisetas, etc.).</li>
+        <li><strong>Impressão 3D Integrada:</strong> Painel 3D embutido para calcular filamento (g), tempo (h/min), cores e material direto no item.</li>
+      </ul>
+    </li>
+    <li><strong>Repositório da Operação (Fotos, Prints e Google Drive):</strong> Anexe fotos direto da câmera do celular ou computador (compactação automática via Canvas) e vincule pastas do <strong>Google Drive</strong> para arquivos pesados (CDR, AI, PSD, vídeos). Fica acessível tanto para o comercial quanto para a produção na O.S.</li>
+    <li><strong>Prazo de Entrega e Validade:</strong> Informe dias úteis ou escolha diretamente a data prevista (sincronização bidirecional automática).</li>
+  </ol>
+
+  <h3>5.3 Governança de Registro e Trava Pós-Registro</h3>
+  <div class="box box-warn">
+    <strong>Regras de Integridade Comercial:</strong>
+    <ul style="margin-bottom:0;">
+      <li><strong>Registrar Operação (Amarelo → Verde "Operação Registrada"):</strong> Valida cliente, itens e prazo, solicita confirmação e trava cabeçalho, itens e descontos contra alterações acidentais.</li>
+      <li><strong>Campos Sempre Livres (Imunes à Trava):</strong> <em>Prazo de Entrega</em>, <em>Observações Técnicas</em>, <em>Valor de Entrada</em>, <em>Botão Caixa</em>, <em>Repositório de Fotos/Drive</em>, <em>Checkboxes de Liberação O.S.</em> e <em>Gravar Operação</em>.</li>
+      <li><strong>Edição Pós-Registro (Chave ON/OFF Gerente):</strong> Somente <strong>Gerente</strong>, <strong>Proprietário</strong> ou <strong>Admin</strong> podem destravar um pedido registrado/aprovado. Toda reabertura fica registrada no <strong>Livro de Ocorrências</strong>.</li>
+      <li><strong>Liberação de O.S.:</strong> Orçamento e Pré-Venda não liberam O.S. Apenas <strong>Venda, Patrocínio e Permuta</strong> registrados permitem emitir O.S. Use os checkboxes de cada item (ou o filtro por código) para escolher quais itens entram na O.S.</li>
+    </ul>
+  </div>
+
+  <h3>5.4 Módulo Caixa, Parcelamento Inteligente e Mercado Pago</h3>
+  <ul>
+    <li><strong>Parcelamento até 6x:</strong> Calcule o saldo restante (<code>Valor do Pedido − Entrada</code>) em <strong>1x a 6x parcelas</strong>.</li>
+    <li><strong>Taxa de Juros Mensal:</strong> Configurável de <code>0,0%</code> a <code>9,9% a.m.</code> com cálculo automático de parcelas iguais pela <strong>Tabela Price</strong>.</li>
+    <li><strong>Grade Analítica de Parcelas:</strong> Define a data da 1ª parcela (+30 dias por padrão), gera os vencimentos mensais e permite alternar cada parcela entre <strong>● Pendente</strong> e <strong>● Pago</strong> com um clique.</li>
+    <li><strong>Mercado Pago Integrado:</strong> Quando configurado pela empresa, gera <strong>Pix QR Code (Copia e Cola)</strong> com verificação de pagamento e <strong>Link de Pagamento por Cartão</strong> para enviar no WhatsApp do cliente.</li>
+    <li><strong>Documentos Emitidos:</strong> Pedido/Orçamento A4 padronizado, O.S. Técnica (sem valores), Recibo Digital com código único de validação e Protocolo de Entrega com área de assinatura e documento do recebedor.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 6 ==================== -->
+  <h2 class="section-break">6. Mural de Serviços (Kanban de Produção)</h2>
+  <p>O Mural organiza todos os pedidos na esteira visual de <strong>8 fases oficiais</strong>:</p>
+  <div class="phases">
+    <div class="phase-chip"><span class="num">1</span><b>Orçamento</b><small>Cotação inicial e levantamento.</small></div>
+    <div class="phase-chip"><span class="num">2</span><b>Pré-Venda</b><small>Proposta em negociação.</small></div>
+    <div class="phase-chip"><span class="num">3</span><b>Aprovação</b><small>Aguardando aceite do cliente.</small></div>
+    <div class="phase-chip"><span class="num">4</span><b>Liberação</b><small>O.S. liberada para fila.</small></div>
+    <div class="phase-chip"><span class="num">5</span><b>Produção</b><small>Impressão, recorte, RIP ou 3D.</small></div>
+    <div class="phase-chip"><span class="num">6</span><b>Acabamento</b><small>Solda, ilhós, laminação, montagem.</small></div>
+    <div class="phase-chip"><span class="num">7</span><b>Expedição</b><small>Conferência e embalagem.</small></div>
+    <div class="phase-chip"><span class="num">8</span><b>Entrega</b><small>Entregue / Protocolo assinado.</small></div>
+  </div>
+  <ul>
+    <li><strong>Filtros Operacionais:</strong> Busca por cliente/código, indicadores de atraso/hoje e botões semanais <strong>Pedidos da Semana</strong> (segunda a domingo atual) e <strong>Semana que Vem</strong> (próxima semana) para planejamento de compras e produção.</li>
+    <li><strong>Movimentação Rápida:</strong> No computador, arraste e solte (Drag &amp; Drop) ou clique nas setas de avanço/recuo do card. No celular, navegue pelas abas em formato sanfona com opção <em>Expandir/Recolher todas</em>.</li>
+    <li><strong>Ações no Card:</strong> Botão direto <strong>📋 Abrir O.S.</strong> (fases 1 a 7) ou <strong>📦 Emitir Protocolo de Entrega</strong> (fase 8). Pedidos sem cliente formal exibem alerta visual <code>⚠️ Cadastro Pendente</code>.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 7 ==================== -->
+  <h2>7. Portal de Aprovação Online &amp; WhatsApp</h2>
+  <p>Elimina dúvidas e retrabalhos permitindo que o cliente aprove arte, medidas, prazos e valores diretamente do celular, sem precisar criar login ou senha.</p>
+  <h3>7.1 As 4 Modalidades de Envio via WhatsApp</h3>
+  <ol>
+    <li><strong>Link Técnico (Sem Valores):</strong> URL <code>#aprovacao?id=...&amp;modo=tecnico</code> — ideal para envio a setores técnicos/designers; mostra itens, medidas, observações e artes sem exibir preços.</li>
+    <li><strong>Link Completo (Com Valores):</strong> URL <code>#aprovacao?id=...&amp;modo=completo</code> — apresenta especificações técnicas + resumo financeiro completo (valores, entrada, saldo e condições).</li>
+    <li><strong>Senha de Autorização (PIN 4 Dígitos):</strong> Envio separado do código PIN vinculado exclusivamente ao WhatsApp do destinatário.</li>
+    <li><strong>Recibo Digital de Pagamento:</strong> Comprovante digital oficial com código único de validação (ex.: <code>REC-260008-XXXX</code>).</li>
+  </ol>
+  <div class="box box-info">
+    <strong>Auditoria e Telemetria do Aceite Digital:</strong> Para aprovar, o cliente informa o próprio WhatsApp (validado contra o número destinatário) e o PIN de 4 dígitos. O GRAFSIS registra <strong>data/hora com segundos</strong>, <strong>dispositivo utilizado</strong> e <strong>coordenadas GPS com link no Google Maps</strong>, exibe a <strong>Tarja Verde de Aceite</strong> no pedido e envia alerta instantâneo no sino de notificações da gráfica.
+  </div>
+
+  <!-- ==================== SEÇÃO 8 ==================== -->
+  <h2>8. Cadastro de Clientes</h2>
+  <ul>
+    <li><strong>Busca e Índice A-Z:</strong> Pesquise por nome, apelido/fantasia, telefone ou documento, ou navegue pelas letras de A a Z.</li>
+    <li><strong>Pessoa Física (PF) e Jurídica (PJ):</strong> Validação automática de CPF/CNPJ, razão social, nome fantasia, e-mail, foto/logotipo e observações.</li>
+    <li><strong>Endereço Inteligente:</strong> Digite o <strong>CEP</strong> para preenchimento automático via ViaCEP, com suporte a ponto de referência e <strong>Plus Code</strong> (abre a localização exata no Google Maps para entregas e instalações).</li>
+    <li><strong>Regra de Ouro dos Telefones (Máximo 3):</strong> 1 <strong>Telefone Principal</strong> (protegido contra alteração acidental pela tela de vendas) + até <strong>2 Telefones Standby</strong> com identificação do nome do contato.</li>
+    <li><strong>Ações Rápidas no Card:</strong> Conversar no WhatsApp em 1 clique, editar cadastro ou criar um Novo Pedido já vinculado ao cliente.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 9 ==================== -->
+  <h2>9. Catálogo de Produtos e Fornecedores / Grupos</h2>
+  <h3>9.1 Catálogo de Produtos</h3>
+  <ul>
+    <li>Cadastre serviços e materiais (lonas, adesivos, placas, banners, brindes, camisetas, impressões 3D) com foto, categoria, unidade de medida (<code>m²</code>, <code>linear</code>, <code>unidade</code> ou unidades customizadas pelo Admin) e preço base.</li>
+    <li>Cada card do catálogo possui botão para abrir a <strong>Calculadora m²</strong> já preenchida com o produto selecionado.</li>
+  </ul>
+  <h3>9.2 Fornecedores / Grupos</h3>
+  <ul>
+    <li>Cadastro completo (PF/PJ) de fornecedores de insumos (bobinas, tintas, chapas, filamentos, brindes) com vendedor, contatos e foto/logo.</li>
+    <li><strong>Aba de Negociações:</strong> Registre itens negociados/cotados por fornecedor e lance rapidamente uma <em>Conta a Pagar</em> integrada ao Financeiro.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 10 ==================== -->
+  <h2 class="section-break">10. Calculadora de m² e Calculadora de Impressão 3D</h2>
+  <h3>10.1 Calculadora de Metro Quadrado (Calc. m²)</h3>
+  <p>Acessível no cabeçalho superior. Selecione um produto do catálogo (ou informe um preço/m² avulso), digite <strong>Largura</strong>, <strong>Altura</strong>, <strong>Quantidade</strong> e eventual <strong>Desconto (%)</strong> para visualizar imediatamente a área unitária, área total e o valor final.</p>
+
+  <h3>10.2 Calculadora de Impressão 3D (🧊 3D)</h3>
+  <p>Ferramenta dedicada para orçar e faturar serviços de impressão 3D com precisão industrial:</p>
+  <ul>
+    <li><strong>Materiais Suportados:</strong> <code>PLA</code>, <code>PETG</code>, <code>ABS</code>, <code>TPU / PTU</code>, <code>PLA Silk</code> e <code>Resina</code> (custos por kg, energia/hora, desgaste de máquina e margem configuráveis pelo botão de engrenagem).</li>
+    <li><strong>Parâmetros Técnicos:</strong> Gramas de filamento, Tempo de impressão (Horas e Minutos), Qualidade da camada, Quantidade de cores (AMS/purga), Quantidade de peças e Markup (%).</li>
+    <li><strong>Upload de Layout 3D:</strong> Anexe a imagem/render da peça com compactação automática e pré-visualização; ela acompanha o Pedido PDF e a O.S.</li>
+    <li><strong>Valor com Desconto (Trava de 50%):</strong> Permite digitar o valor final negociado, exibindo o percentual de desconto aplicado e bloqueando automaticamente descontos acima de <strong>50%</strong>.</li>
+    <li><strong>Emissão Completa + Novo Registro:</strong> Copie o orçamento formatado para o WhatsApp ou gere o <strong>Pedido Oficial 3D</strong>, que grava no sistema, abre imediatamente o <strong>Pedido PDF A4</strong>, libera <strong>O.S. 1 A4</strong> e <strong>Protocolo de Entrega</strong> e limpa o formulário para iniciar um novo registro.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 11 ==================== -->
+  <h2>11. Central de Relatórios Gerenciais A4</h2>
+  <p>Acessível pelo botão <strong>📊 Relatórios</strong> no topo ou <strong>Relatórios A4</strong> no menu lateral. Todos os relatórios abrem em layout profissional A4 prontos para impressão ou exportação em PDF:</p>
+  <table>
+    <thead>
+      <tr><th style="width:32%;">Relatório</th><th>Finalidade e Conteúdo</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>1. O.S. 1 Folha A4 por Item (Sem Valores)</strong></td><td>Imprime 1 página A4 por item (de um pedido escolhido ou em lote de toda a produção ativa), com código do item, cliente, cubagem m², layout, data de emissão, prazo, quem autorizou e checklist de produção — sem valores monetários.</td></tr>
+      <tr><td><strong>2. Mapa de Produção por Prazo</strong></td><td>Organiza a fila de pedidos ativos por ordem de entrega/urgência para gestão da oficina.</td></tr>
+      <tr><td><strong>3. Consumo de Materiais (m² &amp; 3D)</strong></td><td>Consolida a metragem quadrada (m²) e o consumo de filamento 3D (gramas/tempo) dos pedidos para controle de estoque e compras.</td></tr>
+      <tr><td><strong>4. Desempenho por Operador / Conversão</strong></td><td>Apresenta volume de operações, taxa de conversão de orçamentos em vendas e faturamento por vendedor.</td></tr>
+      <tr><td><strong>5. Romaneio de Expedição</strong></td><td>Lista de conferência de pedidos prontos para embalagem, rota de entrega e despacho.</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ==================== SEÇÃO 12 ==================== -->
+  <h2>12. Financeiro (Contas a Pagar e Receber)</h2>
+  <p>Disponível para os perfis <strong>Gerente</strong>, <strong>Proprietário</strong> e <strong>Admin</strong>:</p>
+  <ul>
+    <li><strong>Painel de Totais:</strong> Exibe <em>Total a Receber</em> (verde), <em>Total a Pagar</em> (vermelho) e <em>Saldo Previsto</em> (azul/âmbar).</li>
+    <li><strong>Filtros:</strong> Período por Data Início (X) e Data Fim (Y) + Tipo de Conta (<em>Todos</em>, <em>A Receber</em>, <em>A Pagar</em>) + botão <em>Limpar Filtros</em>.</li>
+    <li><strong>Lançamentos:</strong> Botões <strong>+ Nova Conta a Pagar</strong> e <strong>+ Nova Conta a Receber</strong> para despesas e receitas avulsas, além dos títulos integrados aos pedidos e fornecedores.</li>
+    <li><strong>Baixa e Exclusão:</strong> Clique em <strong>Dar Baixa</strong> para marcar um título como <em>Quitado</em>. A exclusão de lançamentos é protegida por perfil gerencial/administrativo.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 13 ==================== -->
+  <h2>13. Configurações, Auditoria, Perfil e Nuvem</h2>
+  <ul>
+    <li><strong>Meu Perfil e Senha:</strong> Atualize sua foto de avatar e altere sua senha pessoal de 4 dígitos a qualquer momento.</li>
+    <li><strong>Configurações / Admin (GRAFSIS):</strong> Cadastro dos dados oficiais da gráfica (logo, razão social, CNPJ, telefone e endereço usados nos cabeçalhos dos PDFs), gestão de operadores/usuários, conexão com a nuvem Supabase e configuração do Mercado Pago.</li>
+    <li><strong>Livro de Ocorrências (Auditoria):</strong> Registro cronológico imutável de todas as reaberturas e alterações em pedidos finalizados/aprovados, sincronizado na nuvem e visível exclusivamente para <strong>Proprietário</strong> e <strong>Admin</strong>.</li>
+    <li><strong>Keep-Alive e Conexão 100% Online:</strong> O sistema verifica a saúde do banco Supabase automaticamente (com rotina keep-alive a cada 4 dias no GitHub Actions para evitar pausa do plano gratuito) e exibe o status <strong>100% CONECTADO</strong> no menu lateral.</li>
+  </ul>
+
+  <!-- ==================== SEÇÃO 14 ==================== -->
+  <h2 class="section-break">14. Tutoriais Rápidos (Passo a Passo) e FAQ</h2>
+  <h3>14.1 Fluxo Completo: Do Novo Pedido à Entrega Assinada</h3>
+  <ol>
+    <li>Clique em <strong>+ NOVO PEDIDO</strong> no topo e escolha o <strong>Cliente</strong> (o <code>#ID</code> oficial aparece na hora).</li>
+    <li>Adicione os itens (m², linear, unidade ou 3D), anexe as artes no <strong>Repositório da Operação</strong> e informe o <strong>Prazo de Entrega</strong>.</li>
+    <li>Clique em <strong>Registrar Operação</strong> (o botão muda para verde <em>Operação Registrada</em>).</li>
+    <li>Envie o <strong>Link de Aprovação</strong> + <strong>PIN de 4 dígitos</strong> pelo WhatsApp. Aguarde a notificação no sino do topo confirmando o aceite com GPS.</li>
+    <li>Imprima a <strong>O.S. 1 Folha A4 por Item (Sem Valores)</strong> e acompanhe o avanço no <strong>Mural de Serviços</strong> (Liberação → Produção → Acabamento → Expedição).</li>
+    <li>Receba o saldo pelo botão <strong>Caixa</strong> (à vista, parcelado até 6x ou Pix/Cartão Mercado Pago), emita o <strong>Recibo Digital</strong> e imprima o <strong>Protocolo de Entrega</strong> para assinatura do cliente.</li>
+  </ol>
+
+  <h3>14.2 Perguntas Frequentes (FAQ)</h3>
+  <div class="box box-info">
+    <strong>1. Por que não consigo editar os itens de um pedido já registrado?</strong><br>
+    Para evitar divergências após o fechamento com o cliente. Peça a um <strong>Gerente</strong> ou <strong>Proprietário</strong> para acionar a <em>Chave ON/OFF / Editar Operação</em>. Prazos, observações técnicas, entrada, caixa e fotos continuam liberados mesmo com o pedido travado.
+  </div>
+  <div class="box box-info">
+    <strong>2. O cliente consegue aprovar pelo celular sem ter usuário no GRAFSIS?</strong><br>
+    Sim. O Portal de Aprovação é público por link direto enviado no WhatsApp e autenticado com o número do telefone + senha PIN de 4 dígitos.
+  </div>
+  <div class="box box-info">
+    <strong>3. Como acesso o tutorial interativo novamente?</strong><br>
+    Abra o menu do usuário no canto superior direito e clique em <strong>Ajuda e Tutorial</strong> (logo abaixo de <em>Modo Dia / Noite</em>) ou pressione <span class="kbd">F1</span>.
+  </div>
+
+  <div class="box box-tip" style="margin-top:16px;">
+    <strong>Precisa de atendimento humano?</strong> Entre em contato com o suporte oficial GRAFSIS pelo WhatsApp <strong>(69) 99922-1336</strong> ou clique no card verde no rodapé do menu lateral do sistema.
+  </div>
+
+</body>
+</html>

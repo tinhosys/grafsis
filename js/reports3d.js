@@ -412,15 +412,15 @@ window.grafsis3D = {
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Filamento (g)</label>
-                <input type="number" id="calc3d-gramas" min="0" step="1" value="85" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
+                <input type="number" id="calc3d-gramas" min="0" step="1" value="" placeholder="0" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Horas</label>
-                <input type="number" id="calc3d-horas" min="0" step="1" value="3" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
+                <input type="number" id="calc3d-horas" min="0" step="1" value="" placeholder="0" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Minutos</label>
-                <input type="number" id="calc3d-minutos" min="0" max="59" step="5" value="30" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
+                <input type="number" id="calc3d-minutos" min="0" max="59" step="5" value="" placeholder="0" oninput="grafsis3D.updateStandaloneCalc()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold">
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -903,6 +903,7 @@ window.grafsis3D = {
             <button type="button" onclick="window.grafsisReports && grafsisReports.printOrderOsPerItemA4('${savedOrder.id}')" class="px-2.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">🖨️ O.S. 1 A4</button>
             <button type="button" onclick="window.salesModule && salesModule.openProtocolModal('${savedOrder.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">📦 Protocolo Entrega</button>
             <button type="button" onclick="document.getElementById('calc3d-modal')?.remove(); window.salesModule && salesModule.openModal({ orderId: '${savedOrder.id}' })" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold cursor-pointer">📂 Abrir Pedido</button>
+            <button type="button" onclick="grafsis3D.openStandaloneCalculatorModal()" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-[11px] font-bold cursor-pointer">➕ Novo Registro</button>
           </div>
         </div>
       `;
@@ -910,6 +911,31 @@ window.grafsis3D = {
 
     // Gera e abre imediatamente o Pedido PDF Completo em A4
     this.printFull3DOrderPdf(savedOrder, r);
+
+    // Sempre inicia um NOVO REGISTRO em branco após gravar o pedido
+    this.resetStandaloneForm();
+  },
+
+  resetStandaloneForm() {
+    const cfg = this.getConfig();
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const firstMaterial = Object.keys(cfg.materials || {})[0] || 'PLA';
+    setVal('calc3d-material', firstMaterial);
+    setVal('calc3d-qualidade', 'padrao');
+    setVal('calc3d-gramas', '');
+    setVal('calc3d-horas', '');
+    setVal('calc3d-minutos', '');
+    const cores = document.getElementById('calc3d-cores');
+    if (cores) cores.selectedIndex = 0;
+    setVal('calc3d-qty', '1');
+    setVal('calc3d-markup', cfg.defaultMarkupPercent);
+    setVal('calc3d-cliente', '');
+    setVal('calc3d-prazo', new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]);
+    setVal('calc3d-condicoes', '50% Entrada + 50% na Entrega');
+    setVal('calc3d-desc', '');
+    setVal('calc3d-discounted-price', '');
+    this.clearStandaloneLayout();
+    this.updateStandaloneCalc();
   },
 
   printFull3DOrderPdf(order, calcResult = null) {
