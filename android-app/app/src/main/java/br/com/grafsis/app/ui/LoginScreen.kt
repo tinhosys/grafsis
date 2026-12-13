@@ -6,16 +6,20 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -34,11 +38,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginScreen(
     initialCpf: String,
-    onLoginSuccess: (GrafsisUser, String) -> Unit
+    initialKeepConnected: Boolean,
+    canUseBiometric: Boolean,
+    onBiometricClick: () -> Unit,
+    onLoginSuccess: (GrafsisUser, String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var cpfOrLogin by remember { mutableStateOf(initialCpf) }
     var password by remember { mutableStateOf("") }
+    var keepConnected by remember { mutableStateOf(initialKeepConnected) }
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -57,183 +65,254 @@ fun LoginScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(GrafsisNavy, Color(0xFF1E3A8A))
+                    colors = listOf(Color(0xFF0A1D37), Color(0xFF163566))
                 )
             )
-            .padding(24.dp),
+            .padding(horizontal = 22.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Card(
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Logo GRAFSIS completa (sem cortar "sua gráfica nas nuvens")
-                Image(
-                    painter = painterResource(id = R.drawable.grafsis_logo),
-                    contentDescription = "Logo GRAFSIS",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth(0.84f)
-                        .height(128.dp)
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                OutlinedTextField(
-                    value = cpfOrLogin,
-                    onValueChange = { cpfOrLogin = it; errorMsg = null },
-                    label = { Text("CPF ou Login") },
-                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { if (it.length <= 10) { password = it; errorMsg = null } },
-                    label = { Text("Senha (4 dígitos)") },
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Link "Esqueci a senha" alinhado à direita
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.End
+                Column(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "Esqueci a senha",
-                        color = GrafsisBlue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    // Logo GRAFSIS grande e inteira ocupando a área superior
+                    Image(
+                        painter = painterResource(id = R.drawable.grafsis_logo),
+                        contentDescription = "Logo GRAFSIS",
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .clickable {
-                                recCpf = cpfOrLogin
-                                recEmail = ""
-                                recError = null
-                                recMatch = null
-                                showForgotDialog = true
-                            }
-                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                            .fillMaxWidth(0.92f)
+                            .height(172.dp)
                     )
-                }
 
-                if (errorMsg != null) {
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = cpfOrLogin,
+                        onValueChange = { cpfOrLogin = it; errorMsg = null },
+                        label = { Text("CPF ou Login") },
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = GrafsisNavy) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { if (it.length <= 10) { password = it; errorMsg = null } },
+                        label = { Text("Senha (4 dígitos)") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = GrafsisNavy) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = errorMsg!!,
-                        color = Color(0xFFDC2626),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
 
-                Spacer(Modifier.height(12.dp))
+                    // Switch "manter conectado" à esquerda + "Esqueci a senha" à direita
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { keepConnected = !keepConnected }
+                        ) {
+                            Switch(
+                                checked = keepConnected,
+                                onCheckedChange = { keepConnected = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF16A34A),
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFFCBD5E1)
+                                ),
+                                modifier = Modifier.scale(0.78f)
+                            )
+                            Text(
+                                text = "manter conectado",
+                                color = Color(0xFF334155),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
 
-                // Botão somente com a palavra "ENTRAR"
-                Button(
-                    onClick = {
-                        if (cpfOrLogin.isBlank() || password.isBlank()) {
-                            errorMsg = "Informe CPF/login e senha."
-                            return@Button
-                        }
-                        loading = true
-                        errorMsg = null
-                        scope.launch {
-                            val res = SupabaseRepository.login(cpfOrLogin, password)
-                            loading = false
-                            res.onSuccess { user ->
-                                onLoginSuccess(user, cpfOrLogin)
-                            }.onFailure { err ->
-                                errorMsg = err.message ?: "Falha no login."
-                            }
-                        }
-                    },
-                    enabled = !loading,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = GrafsisBlue),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    if (loading) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    } else {
                         Text(
-                            text = "ENTRAR",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 15.sp,
-                            letterSpacing = 1.sp
+                            text = "Esqueci a senha",
+                            color = GrafsisBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable {
+                                    recCpf = cpfOrLogin
+                                    recEmail = ""
+                                    recError = null
+                                    recMatch = null
+                                    showForgotDialog = true
+                                }
+                                .padding(vertical = 4.dp, horizontal = 2.dp)
                         )
                     }
-                }
 
-                Spacer(Modifier.height(22.dp))
-                HorizontalDivider(color = Color(0xFFE2E8F0))
-                Spacer(Modifier.height(12.dp))
-
-                // Rodapé: Suporte WhatsApp (69) 99922-1336 à esquerda + Versão discreta à direita
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .clickable {
-                                val url = "https://wa.me/5569999221336?text=" +
-                                    Uri.encode("Olá! Preciso de suporte no App GRAFSIS.")
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_whatsapp),
-                            contentDescription = "WhatsApp Suporte",
-                            modifier = Modifier.size(26.dp)
+                    if (errorMsg != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = errorMsg!!,
+                            color = Color(0xFFDC2626),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        Column {
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Botão ENTRAR
+                    Button(
+                        onClick = {
+                            if (cpfOrLogin.isBlank() || password.isBlank()) {
+                                errorMsg = "Informe CPF/login e senha."
+                                return@Button
+                            }
+                            loading = true
+                            errorMsg = null
+                            scope.launch {
+                                val res = SupabaseRepository.login(cpfOrLogin, password)
+                                loading = false
+                                res.onSuccess { user ->
+                                    onLoginSuccess(user, cpfOrLogin, keepConnected)
+                                }.onFailure { err ->
+                                    errorMsg = err.message ?: "Falha no login."
+                                }
+                            }
+                        },
+                        enabled = !loading,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = GrafsisBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
                             Text(
-                                text = "Suporte WhatsApp",
-                                color = Color(0xFF065F46),
-                                fontSize = 11.sp,
+                                text = "ENTRAR",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                    }
+
+                    // Botão de acesso rápido por Digital / Biometria do aparelho
+                    if (canUseBiometric) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onBiometricClick,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Fingerprint,
+                                contentDescription = null,
+                                tint = GrafsisBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Entrar com a Digital",
+                                color = GrafsisNavy,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                    Spacer(Modifier.height(12.dp))
+
+                    // Rodapé interno: www.grafsis.com.br (esquerda) + ícone WhatsApp + "suporte" sem número (direita)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "www.grafsis.com.br",
+                            color = GrafsisBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://www.grafsis.com.br/")))
+                                }
+                                .padding(vertical = 4.dp)
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .clickable {
+                                    val url = "https://wa.me/5569999221336?text=" +
+                                        Uri.encode("Olá! Preciso de suporte no App GRAFSIS.")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_whatsapp),
+                                contentDescription = "Suporte WhatsApp",
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "suporte",
+                                color = Color(0xFF15803D),
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "(69) 99922-1336",
-                                color = Color(0xFF0F172A),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
                         }
                     }
-
-                    Text(
-                        text = "v1.008",
-                        color = Color(0xFF64748B),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
+            }
+
+            // Versão discreta abaixo do card (no fundo escuro, alinhada à direita como na imagem)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, end = 6.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    text = "versão 1.009",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -323,7 +402,7 @@ fun LoginScreen(
                                 "Olá ${m.nome},\n\n" +
                                     "Conforme solicitado no App GRAFSIS após validação de CPF + E-mail:\n" +
                                     "Sua senha cadastrada é: ${m.senha}\n\n" +
-                                    "Equipe GRAFSIS (grafsis.com.br)"
+                                    "Equipe GRAFSIS (www.grafsis.com.br)"
                             )
                             val mailIntent = Intent(
                                 Intent.ACTION_SENDTO,

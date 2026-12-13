@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.008.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.009.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,14 +54,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.008)
+          name: GRAFSIS Mobile Android (v1.009)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.008** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.009** (Kotlin + Jetpack Compose).
 
-            ### Novidades da v1.008:
-            - **Tela de Login renovada**: Logo oficial GRAFSIS inteira, botão **ENTRAR**, link **Esqueci a senha** (validação cruzada de CPF + E-mail cadastrado para envio da senha), rodapé limpo com **Suporte WhatsApp (69) 99922-1336** e versão discreta.
-            - **App Completo**: Repositório da Operação (Câmera, Galeria, Google Drive), Editar Pedido, Caixa, Recibo Digital, WhatsApp, Produção + Chat registrado e Financeiro RBAC.
+            ### Novidades da v1.009:
+            - **Tela Inicial Harmonizada**: Logo GRAFSIS ampliada, switch **Manter Conectado** (off/on), acesso rápido por **Digital / Biometria**, link **www.grafsis.com.br**, **suporte WhatsApp** discreto e versão no rodapé.
+            - **Cabeçalho Renovado**: exibe quem está logado + data de hoje + botão de **Configurações** moderno.
+            - **Configurações do App**: troca de senha de 4 dígitos, preferências de sessão/biometria, informações da conta e acesso ao Manual PDF.
+            - **Etapas Interativas**: cards de resumo clicáveis (Total, Aprovação, Produção, Entregues) e atalho rápido "+ Novo Pedido".
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.008.apk
+            android-app/dist/GRAFSIS-v1.009.apk
           make_latest: true

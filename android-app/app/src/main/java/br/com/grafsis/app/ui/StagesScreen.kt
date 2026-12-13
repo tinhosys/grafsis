@@ -35,7 +35,8 @@ fun StagesScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onOrderUpdated: (Order) -> Unit,
-    onOpenOrderDetail: (Order) -> Unit
+    onOpenOrderDetail: (Order) -> Unit,
+    onCreateNewOrder: () -> Unit
 ) {
     var selectedPhaseId by remember { mutableStateOf("ALL") }
     var search by remember { mutableStateOf("") }
@@ -70,6 +71,64 @@ fun StagesScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+
+        // Cards interativos de resumo rápido (toque para filtrar na hora)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            val emAprov = orders.count { it.statusFase.equals("aprovacao", ignoreCase = true) }
+            val emProd = orders.count {
+                it.statusFase.equals("liberado", ignoreCase = true) ||
+                    it.statusFase.equals("producao", ignoreCase = true) ||
+                    it.statusFase.equals("acabamento", ignoreCase = true)
+            }
+            val entregues = orders.count { it.statusFase.equals("entregue", ignoreCase = true) }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = if (selectedPhaseId == "ALL") Color(0xFFDBEAFE) else Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(1.dp),
+                modifier = Modifier.weight(1f).clickable { selectedPhaseId = "ALL" }
+            ) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${orders.size}", fontWeight = FontWeight.Black, fontSize = 18.sp, color = GrafsisBlue)
+                    Text("Total", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), maxLines = 1)
+                }
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = if (selectedPhaseId == "aprovacao") Color(0xFFFCE7F3) else Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(1.dp),
+                modifier = Modifier.weight(1f).clickable { selectedPhaseId = "aprovacao" }
+            ) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$emAprov", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color(0xFFDB2777))
+                    Text("Aprov.", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), maxLines = 1)
+                }
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = if (selectedPhaseId == "producao") Color(0xFFEDE9FE) else Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(1.dp),
+                modifier = Modifier.weight(1f).clickable { selectedPhaseId = "producao" }
+            ) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$emProd", fontWeight = FontWeight.Black, fontSize = 18.sp, color = GrafsisViolet)
+                    Text("Produção", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), maxLines = 1)
+                }
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = if (selectedPhaseId == "entregue") Color(0xFFD1FAE5) else Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(1.dp),
+                modifier = Modifier.weight(1f).clickable { selectedPhaseId = "entregue" }
+            ) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$entregues", fontWeight = FontWeight.Black, fontSize = 18.sp, color = GrafsisEmerald)
+                    Text("Entreg.", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569), maxLines = 1)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
 
         OutlinedTextField(
             value = search,
@@ -114,7 +173,50 @@ fun StagesScreen(
 
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Nenhum pedido encontrado nesta etapa.", color = Color(0xFF64748B))
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("📋", fontSize = 34.sp)
+                        Text(
+                            "Nenhum pedido nesta etapa",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 16.sp,
+                            color = GrafsisNavy
+                        )
+                        Text(
+                            "Crie uma nova venda agora mesmo ou toque em atualizar para buscar pedidos da nuvem.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF64748B)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = onRefresh,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Atualizar", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            if (user.canCreateOrders()) {
+                                Button(
+                                    onClick = onCreateNewOrder,
+                                    colors = ButtonDefaults.buttonColors(containerColor = GrafsisBlue),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1.3f)
+                                ) {
+                                    Text("+ Novo Pedido", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } else {
             LazyColumn(

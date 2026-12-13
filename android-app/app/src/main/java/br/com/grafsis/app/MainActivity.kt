@@ -2,10 +2,13 @@ package br.com.grafsis.app
 
 import android.content.Context
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -20,23 +23,136 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import br.com.grafsis.app.data.*
 import br.com.grafsis.app.ui.*
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+    private fun isBiometricSupported(): Boolean {
+        val bm = BiometricManager.from(this)
+        val res = bm.canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+        )
+        return res == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun promptBiometric(onSuccess: () -> Unit) {
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    onSuccess()
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Acesso GRAFSIS")
+            .setSubtitle("Use sua digital para entrar rapidamente")
+            .setNegativeButtonText("Usar senha")
+            .build()
+        prompt.authenticate(info)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SupabaseRepository.init(this)
         val prefs = getSharedPreferences("grafsis_mobile_prefs", Context.MODE_PRIVATE)
         val savedCpf = prefs.getString("last_cpf", "") ?: ""
+        val keepConn = prefs.getBoolean("keep_connected", true)
+        val savedUserJson = prefs.getString("saved_user_json", null)
+        val biometricOk = isBiometricSupported()
+
+        fun parseSavedUser(): GrafsisUser? {
+            if (savedUserJson.isNullOrBlank()) return null
+            return try {
+                val o = JSONObject(savedUserJson)
+                GrafsisUser(
+                    id = o.optString("id"),
+                    operador = o.optString("operador"),
+                    nome = o.optString("nome"),
+                    cpf = o.optString("cpf"),
+                    login = o.optString("login"),
+                    role = o.optString("role", "VENDAS"),
+                    empresaId = o.optString("empresaId", "001")
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        fun saveUserSession(user: GrafsisUser?, keep: Boolean, cpf: String) {
+            val ed = prefs.edit().putString("last_cpf", cpf).putBoolean("keep_connected", keep)
+            if (user != null) {
+                val o = JSONObject().apply {
+                    put("id", user.id)
+                    put("operador", user.operador)
+                    put("nome", user.nome)
+                    put("cpf", user.cpf)
+                    put("login", user.login)
+                    put("role", user.role)
+                    put("empresaId", user.empresaId)
+                }
+                ed.putString("saved_user_json", o.toString())
+            } else if (!keep) {
+                ed.remove("saved_user_json")
+            }
+            ed.apply()
+        }
+
+        val rememberedUser = parseSavedUser()
 
         setContent {
             GrafsisTheme {
-                GrafsisMobileApp(
-                    initialCpf = savedCpf,
-                    onSaveCpf = { cpf -> prefs.edit().putString("last_cpf", cpf).apply() }
-                )
+                var currentUser by remember {
+                    mutableStateOf(if (keepConn && rememberedUser != null) rememberedUser else null)
+                }
+                var keepConnectedState by remember { mutableStateOf(keepConn) }
+
+                if (currentUser == null) {
+                    LoginScreen(
+                        initialCpf = savedCpf,
+                        initialKeepConnected = keepConnectedState,
+                        canUseBiometric = biometricOk && rememberedUser != null,
+                        onBiometricClick = {
+                            if (rememberedUser != null) {
+                                promptBiometric {
+                                    currentUser = rememberedUser
+                                }
+                            }
+                        },
+                        onLoginSuccess = { user, cpf, keep ->
+                            keepConnectedState = keep
+                            saveUserSession(user, keep, cpf)
+                            currentUser = user
+                        }
+                    )
+                } else {
+                    GrafsisMobileApp(
+                        user = currentUser!!,
+                        keepConnected = keepConnectedState,
+                        biometricAvailable = biometricOk,
+                        onToggleKeepConnected = { enabled ->
+                            keepConnectedState = enabled
+                            saveUserSession(currentUser, enabled, currentUser!!.cpf)
+                        },
+                        onLogout = {
+                            prefs.edit().putBoolean("keep_connected", false).apply()
+                            keepConnectedState = false
+                            currentUser = null
+                        }
+                    )
+                }
             }
         }
     }
@@ -45,23 +161,12 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GrafsisMobileApp(
-    initialCpf: String,
-    onSaveCpf: (String) -> Unit
+    user: GrafsisUser,
+    keepConnected: Boolean,
+    biometricAvailable: Boolean,
+    onToggleKeepConnected: (Boolean) -> Unit,
+    onLogout: () -> Unit
 ) {
-    var currentUser by remember { mutableStateOf<GrafsisUser?>(null) }
-
-    if (currentUser == null) {
-        LoginScreen(
-            initialCpf = initialCpf,
-            onLoginSuccess = { user, cpf ->
-                onSaveCpf(cpf)
-                currentUser = user
-            }
-        )
-        return
-    }
-
-    val user = currentUser!!
     val scope = rememberCoroutineScope()
 
     var activeTab by remember { mutableIntStateOf(0) } // 0=Etapas, 1=Venda, 2=m², 3=3D, 4=Financeiro
@@ -70,8 +175,14 @@ fun GrafsisMobileApp(
     var orders by remember { mutableStateOf<List<Order>>(emptyList()) }
     var financeEntries by remember { mutableStateOf<List<FinanceEntry>>(emptyList()) }
     var selectedOrderForDetail by remember { mutableStateOf<Order?>(null) }
+    var showSettingsModal by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var prefilledItem by remember { mutableStateOf<OrderItem?>(null) }
+
+    val todayFormatted = remember {
+        val raw = SimpleDateFormat("EEE, dd/MM/yyyy", Locale("pt", "BR")).format(Date())
+        raw.replaceFirstChar { it.uppercase() }
+    }
 
     fun syncAll() {
         scope.launch {
@@ -100,22 +211,49 @@ fun GrafsisMobileApp(
                     actionIconContentColor = Color.White
                 ),
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.grafsis_logo),
-                            contentDescription = "GRAFSIS",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(width = 46.dp, height = 34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                        )
-                        Column {
-                            Text("GRAFSIS v1.008", fontWeight = FontWeight.Black, fontSize = 15.sp)
-                            Text(
-                                "${user.operador} • ${user.role} • ${if (SupabaseRepository.isCloudOnline) "Nuvem OK" else "Modo Local"}",
-                                fontSize = 10.sp,
-                                color = if (SupabaseRepository.isCloudOnline) Color(0xFF86EFAC) else Color(0xFFFDE68A)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(width = 48.dp, height = 38.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.grafsis_logo),
+                                contentDescription = "GRAFSIS",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.padding(2.dp).fillMaxSize()
                             )
+                        }
+                        // Setor harmonizado: Quem está logado + Data de hoje
+                        Column {
+                            Text(
+                                text = "${user.operador} • ${user.role}",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 14.sp,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (SupabaseRepository.isCloudOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24))
+                                )
+                                Text(
+                                    text = todayFormatted,
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFCBD5E1),
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 },
@@ -124,10 +262,27 @@ fun GrafsisMobileApp(
                         CircularProgressIndicator(
                             color = Color.White,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp).padding(end = 4.dp)
+                            modifier = Modifier.size(18.dp).padding(end = 4.dp)
                         )
                     }
-                    IconButton(onClick = { selectedOrderForDetail = null; currentUser = null }) {
+                    // Ícone de Configurações moderno e limpo (Troca de Senha + Informações do App)
+                    IconButton(onClick = { showSettingsModal = true }) {
+                        Surface(
+                            color = Color(0x26FFFFFF),
+                            shape = CircleShape,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Settings,
+                                    contentDescription = "Configurações",
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = { selectedOrderForDetail = null; onLogout() }) {
                         Icon(Icons.Default.ExitToApp, contentDescription = "Sair")
                     }
                 }
@@ -202,7 +357,8 @@ fun GrafsisMobileApp(
                         onOrderUpdated = { upd ->
                             orders = orders.map { if (it.id == upd.id) upd else it }
                         },
-                        onOpenOrderDetail = { ord -> selectedOrderForDetail = ord }
+                        onOpenOrderDetail = { ord -> selectedOrderForDetail = ord },
+                        onCreateNewOrder = { activeTab = 1 }
                     )
                     1 -> SalesScreen(
                         user = user,
@@ -245,5 +401,15 @@ fun GrafsisMobileApp(
                 }
             }
         }
+    }
+
+    if (showSettingsModal) {
+        SettingsModal(
+            user = user,
+            keepConnected = keepConnected,
+            biometricAvailable = biometricAvailable,
+            onToggleKeepConnected = onToggleKeepConnected,
+            onDismiss = { showSettingsModal = false }
+        )
     }
 }

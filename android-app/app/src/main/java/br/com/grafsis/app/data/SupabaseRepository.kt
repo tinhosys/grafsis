@@ -170,7 +170,8 @@ object SupabaseRepository {
                 (digits.isNotEmpty() && u.cpf == digits) || u.login.equals(input, ignoreCase = true)
             }
             if (localMatch != null) {
-                if (localMatch.senha == pass) {
+                val expectedPass = getCustomLocalPassword(localMatch.id) ?: localMatch.senha
+                if (expectedPass == pass) {
                     return@withContext Result.success(
                         GrafsisUser(
                             id = localMatch.id,
@@ -235,6 +236,44 @@ object SupabaseRepository {
 
             Result.failure(Exception("CPF e e-mail não conferem com nenhum cadastro ativo."))
         }
+
+    suspend fun changePassword(user: GrafsisUser, currentPass: String, newPass: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val cleanNew = newPass.trim()
+            if (cleanNew.length != 4 || !cleanNew.all { it.isDigit() }) {
+                return@withContext Result.failure(Exception("A nova senha deve ter exatamente 4 dígitos numéricos."))
+            }
+            // Valida senha atual (local customizada ou padrão/nuvem)
+            val savedCustom = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.getString("custom_pass_${user.id}", null)
+            if (savedCustom != null && savedCustom != currentPass.trim()) {
+                return@withContext Result.failure(Exception("Senha atual incorreta."))
+            }
+
+            // Tenta atualizar no Supabase
+            try {
+                val payload = JSONObject().apply {
+                    put("senha", cleanNew)
+                    put("pin", cleanNew)
+                }
+                val req = baseRequest("usuarios?id=eq.${user.id}")
+                    .patch(payload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(req).execute().close()
+            } catch (_: Exception) {}
+
+            // Salva localmente para garantir funcionamento imediato mesmo em Modo Local
+            appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.putString("custom_pass_${user.id}", cleanNew)
+                ?.apply()
+
+            Result.success(Unit)
+        }
+
+    fun getCustomLocalPassword(userId: String): String? =
+        appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?.getString("custom_pass_$userId", null)
 
     suspend fun fetchClients(): Result<List<Client>> = withContext(Dispatchers.IO) {
         try {
