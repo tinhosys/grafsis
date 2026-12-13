@@ -1167,36 +1167,56 @@ class GrafsisStore {
     if (!this.supabaseClient) {
       this.cloudConnected = false;
       this.updateSyncBadge(false);
-      this.showInoperableNoticeIfNeeded('Supabase não inicializado ou credenciais ausentes.');
+      if (!this._manualLocalBypass) {
+        this.showInoperableNoticeIfNeeded('Supabase não inicializado ou credenciais ausentes.');
+      }
       return false;
     }
     try {
       const selectPromise = this.supabaseClient.from('clientes').select('count', { count: 'exact', head: true });
-      const res = await (this.runWithTimeout ? this.runWithTimeout(selectPromise, 8000) : selectPromise);
+      const res = await (this.runWithTimeout ? this.runWithTimeout(selectPromise, 15000) : selectPromise);
       if (res && res.error) {
+        const errCode = String(res.error.code || '');
+        const errMsg = String(res.error.message || '');
+        // Se o servidor Supabase respondeu (mesmo PGRST205 tabela não criada), a conexão HTTP está ativa
+        if (errCode === 'PGRST205' || /schema cache/i.test(errMsg)) {
+          this.cloudConnected = true;
+          this.consecutiveFailures = 0;
+          this._manualLocalBypass = false;
+          this.updateSyncBadge(true);
+          this.hideInoperableNotice();
+          return true;
+        }
         throw res.error;
       }
       this.cloudConnected = true;
       this.consecutiveFailures = 0;
+      this._manualLocalBypass = false;
       this.updateSyncBadge(true);
       this.hideInoperableNotice();
       return true;
     } catch (err) {
       if (retry) {
-        // Tolerância para oscilações ou jitter internacional: tenta uma segunda vez após 800ms
-        await new Promise(r => setTimeout(r, 800));
+        // Tolerância para oscilações ou jitter internacional: tenta uma segunda vez após 1200ms
+        await new Promise(r => setTimeout(r, 1200));
         return this.checkCloudHealth(false);
       }
       this.consecutiveFailures = (this.consecutiveFailures || 0) + 1;
-      // Exige 2 falhas consecutivas de verificação com retry antes de bloquear a tela
-      if (this.consecutiveFailures >= 2) {
+      this.cloudConnected = false;
+      this.updateSyncBadge(false);
+      // Exige 3 falhas consecutivas de verificação com retry antes de exibir o aviso (e respeita modo retaguarda)
+      if (this.consecutiveFailures >= 3 && !this._manualLocalBypass) {
         const msg = String(err.message || err);
-        this.cloudConnected = false;
-        this.updateSyncBadge(false);
         this.showInoperableNoticeIfNeeded(msg);
       }
       return false;
     }
+  }
+
+  continueInLocalFallbackMode() {
+    this._manualLocalBypass = true;
+    this.hideInoperableNotice();
+    this.updateSyncBadge(false);
   }
 
   showInoperableNoticeIfNeeded(errMsg = '') {
@@ -1238,12 +1258,15 @@ class GrafsisStore {
               <li>Acesse as Configurações caso precise atualizar a URL ou Anon Key de um novo projeto.</li>
             </ul>
           </div>
-          <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2 flex-wrap">
             <button id="inoperable-retry-btn" onclick="this.disabled=true; this.innerText='Reconectando...'; window.store.handleManualSyncClick()" class="w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-black tracking-wide shadow-md shadow-blue-600/30 transition cursor-pointer flex items-center justify-center gap-2">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
               Tentar Reconectar Agora
             </button>
-            <button onclick="app.navigate('settings'); window.store.hideInoperableNotice();" class="w-full sm:w-auto px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+            <button onclick="window.store.continueInLocalFallbackMode()" class="w-full sm:w-auto px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+              ⚡ Continuar em Modo Local
+            </button>
+            <button onclick="app.navigate('settings'); window.store.hideInoperableNotice();" class="w-full sm:w-auto px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
               ⚙️ Ir para Configurações
             </button>
           </div>
