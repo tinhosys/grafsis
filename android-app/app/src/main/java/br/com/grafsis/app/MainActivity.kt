@@ -110,7 +110,7 @@ fun GrafsisMobileApp(
                                 .clip(RoundedCornerShape(8.dp))
                         )
                         Column {
-                            Text("GRAFSIS v1.007", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                            Text("GRAFSIS v1.008", fontWeight = FontWeight.Black, fontSize = 15.sp)
                             Text(
                                 "${user.operador} • ${user.role} • ${if (SupabaseRepository.isCloudOnline) "Nuvem OK" else "Modo Local"}",
                                 fontSize = 10.sp,

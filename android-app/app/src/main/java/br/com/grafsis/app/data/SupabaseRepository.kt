@@ -48,16 +48,17 @@ object SupabaseRepository {
         val cpf: String,
         val login: String,
         val senha: String,
+        val email: String,
         val role: String,
         val empresaId: String = "001"
     )
 
     private val defaultUsers = listOf(
-        DefaultUser("a0000000-0000-4000-8000-000000000001", "Admin", "Administrador do Sistema", "59156813287", "admin", "4791", "ADMIN"),
-        DefaultUser("a0000000-0000-4000-8000-000000000002", "Carlos", "Carlos Proprietário", "11144477735", "proprietario", "0000", "PROPRIETARIO"),
-        DefaultUser("a0000000-0000-4000-8000-000000000003", "Marcos", "Gerência Operacional", "22255588846", "gerente", "0000", "GERENTE"),
-        DefaultUser("a0000000-0000-4000-8000-000000000004", "Ana", "Equipe Comercial", "33366699957", "vendas", "0000", "VENDAS"),
-        DefaultUser("a0000000-0000-4000-8000-000000000005", "João", "Oficina & Produção", "44477700068", "producao", "0000", "PRODUCAO")
+        DefaultUser("a0000000-0000-4000-8000-000000000001", "Admin", "Administrador do Sistema", "59156813287", "admin", "4791", "admin@grafsis.com", "ADMIN"),
+        DefaultUser("a0000000-0000-4000-8000-000000000002", "Carlos", "Carlos Proprietário", "11144477735", "proprietario", "0000", "proprietario@topdigital.com.br", "PROPRIETARIO"),
+        DefaultUser("a0000000-0000-4000-8000-000000000003", "Marcos", "Gerência Operacional", "22255588846", "gerente", "0000", "gerencia@topdigital.com.br", "GERENTE"),
+        DefaultUser("a0000000-0000-4000-8000-000000000004", "Ana", "Equipe Comercial", "33366699957", "vendas", "0000", "vendas@topdigital.com.br", "VENDAS"),
+        DefaultUser("a0000000-0000-4000-8000-000000000005", "João", "Oficina & Produção", "44477700068", "producao", "0000", "producao@topdigital.com.br", "PRODUCAO")
     )
 
     private val defaultProducts = listOf(
@@ -186,6 +187,53 @@ object SupabaseRepository {
                 }
             }
             Result.failure(Exception("CPF ou login não encontrado."))
+        }
+
+    data class PasswordRecoveryMatch(
+        val nome: String,
+        val email: String,
+        val senha: String
+    )
+
+    suspend fun recoverPasswordByCpfAndEmail(cpfInput: String, emailInput: String): Result<PasswordRecoveryMatch> =
+        withContext(Dispatchers.IO) {
+            val digits = cpfInput.replace(Regex("\\D"), "")
+            val cleanEmail = emailInput.trim().lowercase()
+            if (digits.length < 11 || !cleanEmail.contains("@")) {
+                return@withContext Result.failure(Exception("Informe um CPF válido e o e-mail cadastrado."))
+            }
+
+            // 1. Tenta cruzar CPF + E-mail na nuvem (Supabase tabela usuarios)
+            try {
+                val req = baseRequest("usuarios?select=*").get().build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val arr = JSONArray(resp.body?.string() ?: "[]")
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            val uCpf = o.optString("cpf", "").replace(Regex("\\D"), "")
+                            val uEmail = o.optString("email", "").trim().lowercase()
+                            if (uCpf == digits && uEmail == cleanEmail) {
+                                val senha = o.optString("senha", o.optString("pin", ""))
+                                val nome = o.optString("nome", o.optString("operador", "Usuário"))
+                                return@withContext Result.success(PasswordRecoveryMatch(nome, uEmail, senha))
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            // 2. Fallback nos usuários padrão cadastrados
+            val localMatch = defaultUsers.firstOrNull { u ->
+                u.cpf == digits && u.email.equals(cleanEmail, ignoreCase = true)
+            }
+            if (localMatch != null) {
+                return@withContext Result.success(
+                    PasswordRecoveryMatch(localMatch.nome, localMatch.email, localMatch.senha)
+                )
+            }
+
+            Result.failure(Exception("CPF e e-mail não conferem com nenhum cadastro ativo."))
         }
 
     suspend fun fetchClients(): Result<List<Client>> = withContext(Dispatchers.IO) {
