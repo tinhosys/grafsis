@@ -508,7 +508,7 @@ window.app = {
   },
 
   updateVersionDisplay() {
-    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.011').trim();
+    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.012').trim();
     const versionTag = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`;
 
     document.querySelectorAll('.grafsis-version-label').forEach(el => {

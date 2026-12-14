@@ -293,6 +293,104 @@ object SupabaseRepository {
         Result.success(defaultClients)
     }
 
+    suspend fun fetchActiveCompanyName(empresaId: String): String = withContext(Dispatchers.IO) {
+        try {
+            val req = baseRequest("empresas_tenants?select=id,nome_fantasia,razao_social").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val arr = JSONArray(resp.body?.string() ?: "[]")
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        if (o.optString("id") == empresaId || arr.length() == 1) {
+                            val name = o.optString("nome_fantasia").ifBlank { o.optString("razao_social") }
+                            if (name.isNotBlank()) return@withContext name.uppercase()
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        "TOP DIGITAL"
+    }
+
+    suspend fun createClient(
+        nome: String,
+        telefoneWhatsapp: String,
+        cpfCnpj: String = "",
+        cidade: String = ""
+    ): Result<Client> = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val cli = Client(
+            id = id,
+            nome = nome.trim(),
+            cpfCnpj = cpfCnpj.trim(),
+            telefoneWhatsapp = telefoneWhatsapp.trim(),
+            cidade = cidade.trim()
+        )
+        val payload = JSONObject().apply {
+            put("id", id)
+            put("nome", cli.nome)
+            put("telefone_whatsapp", cli.telefoneWhatsapp.ifBlank { "(00) 00000-0000" })
+            if (cli.cpfCnpj.isNotBlank()) put("cpf_cnpj", cli.cpfCnpj)
+            if (cli.cidade.isNotBlank()) put("cidade", cli.cidade)
+        }
+        try {
+            val req = baseRequest("clientes")
+                .addHeader("Prefer", "return=representation")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().close()
+        } catch (_: Exception) {}
+
+        val existing = try { JSONArray(loadLocalJson("cache_clients") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val updated = JSONArray().apply { put(payload) }
+        for (i in 0 until existing.length()) updated.put(existing.get(i))
+        saveLocalJson("cache_clients", updated.toString())
+        Result.success(cli)
+    }
+
+    suspend fun createProduct(
+        nome: String,
+        tipoCobranca: String,
+        precoBase: Double,
+        categoria: String = "Geral"
+    ): Result<Product> = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val unidade = when (tipoCobranca) {
+            "m2" -> "m²"
+            "linear" -> "m"
+            else -> "un"
+        }
+        val prod = Product(
+            id = id,
+            nome = nome.trim(),
+            categoria = categoria.trim().ifBlank { "Geral" },
+            tipoCobranca = tipoCobranca,
+            precoBase = precoBase,
+            unidadeMedida = unidade
+        )
+        val payload = JSONObject().apply {
+            put("id", id)
+            put("nome", prod.nome)
+            put("categoria", prod.categoria)
+            put("tipo_cobranca", prod.tipoCobranca)
+            put("preco_base", prod.precoBase)
+            put("unidade_medida", prod.unidadeMedida)
+        }
+        try {
+            val req = baseRequest("produtos")
+                .addHeader("Prefer", "return=representation")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().close()
+        } catch (_: Exception) {}
+
+        val existing = try { JSONArray(loadLocalJson("cache_products") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val updated = JSONArray().apply { put(payload) }
+        for (i in 0 until existing.length()) updated.put(existing.get(i))
+        saveLocalJson("cache_products", updated.toString())
+        Result.success(prod)
+    }
+
     private fun parseClients(raw: String): List<Client> {
         val arr = JSONArray(raw)
         val list = mutableListOf<Client>()

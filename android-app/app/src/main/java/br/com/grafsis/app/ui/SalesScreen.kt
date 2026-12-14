@@ -37,7 +37,9 @@ fun SalesScreen(
     prefilledItem: OrderItem?,
     onClearPrefilledItem: () -> Unit,
     onOrderCreated: (Order) -> Unit,
-    onOpenOrderDetail: (Order) -> Unit
+    onOpenOrderDetail: (Order) -> Unit,
+    onClientCreated: (Client) -> Unit,
+    onProductCreated: (Product) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -45,6 +47,8 @@ fun SalesScreen(
     var selectedClient by remember { mutableStateOf<Client?>(null) }
     var clientMenuOpen by remember { mutableStateOf(false) }
     var tipoOp by remember { mutableStateOf("venda") }
+    var showNewClientDialog by remember { mutableStateOf(false) }
+    var showNewProductDialog by remember { mutableStateOf(false) }
 
     val items = remember { mutableStateListOf<OrderItem>() }
     val attachments = remember { mutableStateListOf<OrderAttachment>() }
@@ -98,7 +102,7 @@ fun SalesScreen(
             color = GrafsisNavy
         )
 
-        // Tipo de Operação (1 linha sem quebra de texto)
+        // Tipo de Operação (1 linha sem corte)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("orcamento" to "Orçamento", "prevenda" to "Pré-Venda", "venda" to "Venda").forEach { (id, label) ->
                 FilterChip(
@@ -108,13 +112,36 @@ fun SalesScreen(
                         Text(
                             label,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             maxLines = 1,
                             softWrap = false
                         )
                     },
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        // Cabeçalho Cliente + Botão NOVO CLIENTE (conforme marcação amarela na Imagem 1)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Cliente *", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GrafsisNavy)
+            Button(
+                onClick = { showNewClientDialog = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFFACC15),
+                    contentColor = Color(0xFF0F172A)
+                ),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.height(30.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("NOVO CLIENTE", fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
 
@@ -127,7 +154,6 @@ fun SalesScreen(
                 value = selectedClient?.nome ?: "Selecione um cliente...",
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Cliente *") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = clientMenuOpen) },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -164,7 +190,27 @@ fun SalesScreen(
             elevation = CardDefaults.cardElevation(2.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Adicionar Item", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GrafsisNavy)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Adicionar Item", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GrafsisNavy)
+                    Button(
+                        onClick = { showNewProductDialog = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFACC15),
+                            contentColor = Color(0xFF0F172A)
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("NOVO PRODUTO", fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
+                }
 
                 ExposedDropdownMenuBox(
                     expanded = productMenuOpen,
@@ -473,5 +519,115 @@ fun SalesScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+
+    // Modal Cadastro Rápido de Novo Cliente na Base de Dados
+    if (showNewClientDialog) {
+        var cNome by remember { mutableStateOf("") }
+        var cZap by remember { mutableStateOf("") }
+        var cDoc by remember { mutableStateOf("") }
+        var cCidade by remember { mutableStateOf("") }
+        var savingCli by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showNewClientDialog = false },
+            title = { Text("Cadastrar Novo Cliente", fontWeight = FontWeight.Black, color = GrafsisNavy) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = cNome, onValueChange = { cNome = it }, label = { Text("Nome / Razão Social *") }, singleLine = true)
+                    OutlinedTextField(
+                        value = cZap,
+                        onValueChange = { cZap = it },
+                        label = { Text("WhatsApp *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true
+                    )
+                    OutlinedTextField(value = cDoc, onValueChange = { cDoc = it }, label = { Text("CPF ou CNPJ") }, singleLine = true)
+                    OutlinedTextField(value = cCidade, onValueChange = { cCidade = it }, label = { Text("Cidade") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !savingCli && cNome.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = GrafsisEmerald),
+                    onClick = {
+                        savingCli = true
+                        scope.launch {
+                            SupabaseRepository.createClient(cNome, cZap, cDoc, cCidade).onSuccess { cli ->
+                                onClientCreated(cli)
+                                selectedClient = cli
+                                feedback = "Cliente '${cli.nome}' cadastrado na base e selecionado!"
+                                showNewClientDialog = false
+                            }
+                            savingCli = false
+                        }
+                    }
+                ) { Text("Salvar Cliente", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewClientDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    // Modal Cadastro Rápido de Novo Produto na Base de Dados
+    if (showNewProductDialog) {
+        var pNome by remember { mutableStateOf("") }
+        var pTipo by remember { mutableStateOf("m2") }
+        var pPreco by remember { mutableStateOf("") }
+        var pCat by remember { mutableStateOf("Comunicação Visual") }
+        var savingProd by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showNewProductDialog = false },
+            title = { Text("Cadastrar Novo Produto", fontWeight = FontWeight.Black, color = GrafsisNavy) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = pNome, onValueChange = { pNome = it }, label = { Text("Nome do Produto *") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("m2" to "m²", "linear" to "Linear", "unidade" to "Unid.").forEach { (id, lbl) ->
+                            FilterChip(
+                                selected = pTipo == id,
+                                onClick = { pTipo = id },
+                                label = { Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = pPreco,
+                        onValueChange = { pPreco = it },
+                        label = { Text("Preço Base (R$) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true
+                    )
+                    OutlinedTextField(value = pCat, onValueChange = { pCat = it }, label = { Text("Categoria") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !savingProd && pNome.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = GrafsisBlue),
+                    onClick = {
+                        val pr = pPreco.replace(",", ".").toDoubleOrNull() ?: 0.0
+                        savingProd = true
+                        scope.launch {
+                            SupabaseRepository.createProduct(pNome, pTipo, pr, pCat).onSuccess { prod ->
+                                onProductCreated(prod)
+                                selectedProduct = prod
+                                itemDesc = prod.nome
+                                itemPrice = prod.precoBase.toString()
+                                feedback = "Produto '${prod.nome}' cadastrado na base e selecionado!"
+                                showNewProductDialog = false
+                            }
+                            savingProd = false
+                        }
+                    }
+                ) { Text("Salvar Produto", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewProductDialog = false }) { Text("Cancelar") }
+            }
+        )
     }
 }

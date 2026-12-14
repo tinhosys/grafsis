@@ -170,6 +170,7 @@ fun GrafsisMobileApp(
     val scope = rememberCoroutineScope()
 
     var activeTab by remember { mutableIntStateOf(0) } // 0=Etapas, 1=Venda, 2=m², 3=3D, 4=Financeiro
+    var companyName by remember { mutableStateOf("TOP DIGITAL") }
     var clients by remember { mutableStateOf<List<Client>>(emptyList()) }
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
     var orders by remember { mutableStateOf<List<Order>>(emptyList()) }
@@ -180,13 +181,13 @@ fun GrafsisMobileApp(
     var prefilledItem by remember { mutableStateOf<OrderItem?>(null) }
 
     val todayFormatted = remember {
-        val raw = SimpleDateFormat("EEE, dd/MM/yyyy", Locale("pt", "BR")).format(Date())
-        raw.replaceFirstChar { it.uppercase() }
+        SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date())
     }
 
     fun syncAll() {
         scope.launch {
             refreshing = true
+            companyName = SupabaseRepository.fetchActiveCompanyName(user.empresaId)
             val cList = SupabaseRepository.fetchClients().getOrDefault(clients)
             clients = cList
             products = SupabaseRepository.fetchProducts().getOrDefault(products)
@@ -204,36 +205,50 @@ fun GrafsisMobileApp(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = GrafsisNavy,
-                    titleContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                ),
-                title = {
+            // Cabeçalho Customizado Harmonizado (sempre visível em todas as telas, sem cortar texto)
+            Surface(
+                color = GrafsisNavy,
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Surface(
                             color = Color.White,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.size(width = 48.dp, height = 38.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.grafsis_logo),
+                                painter = painterResource(id = R.drawable.grafsis_logo_login),
                                 contentDescription = "GRAFSIS",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.padding(2.dp).fillMaxSize()
+                                modifier = Modifier.padding(3.dp).fillMaxSize()
                             )
                         }
-                        // Setor harmonizado: Quem está logado + Data de hoje
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "${user.operador} • ${user.role}",
+                                text = "CLIENTE: $companyName",
                                 fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
+                                fontSize = 12.sp,
                                 color = Color.White,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "USUÁRIO: ${user.operador.uppercase()} - ${user.role.uppercase()}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = Color(0xFF93C5FD),
                                 maxLines = 1
                             )
                             Row(
@@ -247,46 +262,46 @@ fun GrafsisMobileApp(
                                         .background(if (SupabaseRepository.isCloudOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24))
                                 )
                                 Text(
-                                    text = todayFormatted,
+                                    text = "DATA: $todayFormatted",
                                     fontSize = 11.sp,
-                                    color = Color(0xFFCBD5E1),
-                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFFE2E8F0),
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
                             }
                         }
                     }
-                },
-                actions = {
-                    if (refreshing) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp).padding(end = 4.dp)
-                        )
-                    }
-                    // Ícone de Configurações moderno e limpo (Troca de Senha + Informações do App)
-                    IconButton(onClick = { showSettingsModal = true }) {
-                        Surface(
-                            color = Color(0x26FFFFFF),
-                            shape = CircleShape,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Settings,
-                                    contentDescription = "Configurações",
-                                    tint = Color(0xFFFBBF24),
-                                    modifier = Modifier.size(20.dp)
-                                )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (refreshing) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp).padding(end = 4.dp)
+                            )
+                        }
+                        IconButton(onClick = { showSettingsModal = true }) {
+                            Surface(
+                                color = Color(0x26FFFFFF),
+                                shape = CircleShape,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Settings,
+                                        contentDescription = "Configurações",
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
-                    }
-                    IconButton(onClick = { selectedOrderForDetail = null; onLogout() }) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Sair")
+                        IconButton(onClick = { selectedOrderForDetail = null; onLogout() }) {
+                            Icon(Icons.Default.ExitToApp, contentDescription = "Sair", tint = Color.White)
+                        }
                     }
                 }
-            )
+            }
         },
         bottomBar = {
             if (selectedOrderForDetail == null) {
@@ -372,7 +387,9 @@ fun GrafsisMobileApp(
                                 scope.launch { financeEntries = SupabaseRepository.fetchFinance().getOrDefault(financeEntries) }
                             }
                         },
-                        onOpenOrderDetail = { ord -> selectedOrderForDetail = ord }
+                        onOpenOrderDetail = { ord -> selectedOrderForDetail = ord },
+                        onClientCreated = { cli -> clients = listOf(cli) + clients },
+                        onProductCreated = { prod -> products = listOf(prod) + products }
                     )
                     2 -> CalcM2Screen(
                         products = products,

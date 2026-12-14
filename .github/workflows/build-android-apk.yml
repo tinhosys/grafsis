@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.011.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.012.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,15 +54,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.011)
+          name: GRAFSIS Mobile Android (v1.012)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.011** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.012** (Kotlin + Jetpack Compose).
 
-            ### Novidades da v1.011:
-            - **Financeiro com Baixa Parcial**: registre pagamentos parciais de Contas a Receber e a Pagar com cálculo automático do saldo restante e status `PARCIAL` / `QUITADO`.
-            - **Novos Perfis RBAC**: suporte ao perfil `FINANCEIRO` (somente Contas a Pagar/Receber), além de `PROPRIETARIO` (Master), `GERENTE`, `VENDAS` e `PRODUCAO`.
-            - **Novo Ícone 3D Oficial** nas telas e no launcher do Android.
+            ### Novidades da v1.012:
+            - **Cabeçalho Fixo Completo em Todas as Telas**: `CLIENTE`, `USUÁRIO - PERFIL` e `DATA` de hoje perfeitamente legíveis e sem cortes.
+            - **Botão + NOVO CLIENTE** direto na tela de Venda (grava na base Supabase/local e já seleciona no pedido).
+            - **Botão + NOVO PRODUTO** direto na tela de Venda (grava na base Supabase/local e já seleciona no item).
+            - **Logo PNG Oficial em Alta Definição** na tela inicial do App.
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.011.apk
+            android-app/dist/GRAFSIS-v1.012.apk
           make_latest: true

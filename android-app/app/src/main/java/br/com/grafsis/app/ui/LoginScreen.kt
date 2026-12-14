@@ -87,14 +87,14 @@ fun LoginScreen(
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Logo GRAFSIS grande e inteira ocupando a área superior
+                    // Logo GRAFSIS PNG oficial (Imagem 3) grande e inteira na tela inicial
                     Image(
-                        painter = painterResource(id = R.drawable.grafsis_logo),
+                        painter = painterResource(id = R.drawable.grafsis_logo_login),
                         contentDescription = "Logo GRAFSIS",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth(0.92f)
-                            .height(172.dp)
+                            .height(176.dp)
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -308,7 +308,7 @@ fun LoginScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Text(
-                    text = "versão 1.011",
+                    text = "versão 1.012",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
