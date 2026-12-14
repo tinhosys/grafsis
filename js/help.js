@@ -324,6 +324,48 @@ window.grafsisHelp = {
     window.open(this.PDF_PATH, '_blank', 'noopener');
   },
 
+  openIosInstallGuide() {
+    const old = document.getElementById('grafsis-ios-guide-modal');
+    if (old) old.remove();
+    const modal = document.createElement('div');
+    modal.id = 'grafsis-ios-guide-modal';
+    modal.className = 'fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    modal.innerHTML = `
+      <div class="bg-white dark:bg-[#0c1527] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div class="flex items-center gap-2.5">
+            <img src="assets/apple-touch-icon.png" alt="GRAFSIS iOS" class="w-10 h-10 rounded-xl border border-slate-200 shadow-xs">
+            <div>
+              <h3 class="text-sm font-black text-slate-800 dark:text-slate-100">Instalar GRAFSIS no iPhone / iPad</h3>
+              <p class="text-[11px] text-slate-500">App em Tela Cheia com ícone oficial (Grátis • Sem App Store)</p>
+            </div>
+          </div>
+          <button type="button" onclick="document.getElementById('grafsis-ios-guide-modal').remove()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">&times;</button>
+        </div>
+        <ol class="space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
+          <li class="flex items-start gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-blue-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">1</span>
+            <span>No iPhone ou iPad, abra o navegador <strong>Safari</strong> e acesse <strong>grafsis.com.br</strong>.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-blue-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">2</span>
+            <span>Toque no botão <strong>Compartilhar</strong> (quadrado com seta para cima na barra inferior do Safari).</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-blue-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">3</span>
+            <span>Role para baixo e toque em <strong>Adicionar à Tela de Início</strong> → <strong>Adicionar</strong>.</span>
+          </li>
+        </ol>
+        <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-300">
+          Pronto! O ícone oficial 3D do <strong>GRAFSIS</strong> aparecerá na tela inicial do seu iPhone e abrirá em modo aplicativo (tela cheia, sem barra do navegador).
+        </div>
+        <button type="button" onclick="document.getElementById('grafsis-ios-guide-modal').remove()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer">Entendi</button>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  },
+
   downloadPdfManual() {
     const a = document.createElement('a');
     a.href = this.PDF_PATH;
@@ -520,6 +562,9 @@ window.grafsisHelp = {
             <a href="${this.APK_DOWNLOAD_URL}" target="_blank" rel="noopener" class="block text-center w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow cursor-pointer">
               📲 Baixar App Android (.APK)
             </a>
+            <button type="button" onclick="grafsisHelp.openIosInstallGuide()" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow cursor-pointer">
+              🍎 Instalar no iPhone / iPad (iOS)
+            </button>
             <button type="button" onclick="grafsisHelp.startTour()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 text-xs font-black cursor-pointer">
               ✨ Fazer Tour Interativo na Tela
             </button>
