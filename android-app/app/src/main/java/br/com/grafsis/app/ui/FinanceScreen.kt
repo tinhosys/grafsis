@@ -33,9 +33,10 @@ fun FinanceScreen(
     val scope = rememberCoroutineScope()
     var filterTipo by remember { mutableStateOf("todos") }
     var showNewDialog by remember { mutableStateOf<String?>(null) } // "receber" ou "pagar"
+    var partialEntry by remember { mutableStateOf<FinanceEntry?>(null) }
 
-    val totalReceber = entries.filter { it.tipo == "receber" && it.status != "pago" }.sumOf { it.valor }
-    val totalPagar = entries.filter { it.tipo == "pagar" && it.status != "pago" }.sumOf { it.valor }
+    val totalReceber = entries.filter { it.tipo == "receber" && it.status != "pago" }.sumOf { it.saldoRestante }
+    val totalPagar = entries.filter { it.tipo == "pagar" && it.status != "pago" }.sumOf { it.saldoRestante }
     val saldo = totalReceber - totalPagar
 
     val filtered = remember(entries, filterTipo) {
@@ -165,20 +166,38 @@ fun FinanceScreen(
                                         )
                                     }
                                     Surface(
-                                        color = if (isPago) Color(0xFFF1F5F9) else Color(0xFFFEF3C7),
+                                        color = when (item.status) {
+                                            "pago" -> Color(0xFFF1F5F9)
+                                            "parcial" -> Color(0xFFDBEAFE)
+                                            else -> Color(0xFFFEF3C7)
+                                        },
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
-                                            if (isPago) "QUITADO" else "PENDENTE",
+                                            when (item.status) {
+                                                "pago" -> "QUITADO"
+                                                "parcial" -> "PARCIAL"
+                                                else -> "PENDENTE"
+                                            },
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isPago) Color(0xFF475569) else Color(0xFF92400E),
+                                            color = when (item.status) {
+                                                "pago" -> Color(0xFF475569)
+                                                "parcial" -> Color(0xFF1D4ED8)
+                                                else -> Color(0xFF92400E)
+                                            },
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
                                 Text(item.descricao, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GrafsisNavy)
-                                Text("Vencimento: ${item.dataVencimento.ifBlank { "-" }}", fontSize = 11.sp, color = Color(0xFF64748B))
+                                Text(
+                                    if (item.valorPago > 0 && !isPago)
+                                        "Pago: ${item.valorPago.toBrl()} • Falta: ${item.saldoRestante.toBrl()}"
+                                    else "Vencimento: ${item.dataVencimento.ifBlank { "-" }}",
+                                    fontSize = 11.sp,
+                                    color = if (item.valorPago > 0 && !isPago) GrafsisBlue else Color(0xFF64748B)
+                                )
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
@@ -188,18 +207,26 @@ fun FinanceScreen(
                                     color = if (isReceber) GrafsisEmerald else Color(0xFFE11D48)
                                 )
                                 if (!isPago) {
-                                    TextButton(
-                                        onClick = {
-                                            scope.launch {
-                                                SupabaseRepository.markFinancePaid(item.id)
-                                                onEntriesChanged()
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp), tint = GrafsisEmerald)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Dar Baixa", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GrafsisEmerald)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        TextButton(
+                                            onClick = { partialEntry = item },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("Parcial", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GrafsisBlue)
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    SupabaseRepository.markFinancePaid(item.id)
+                                                    onEntriesChanged()
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp), tint = GrafsisEmerald)
+                                            Spacer(Modifier.width(3.dp))
+                                            Text("Baixar", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GrafsisEmerald)
+                                        }
                                     }
                                 }
                             }
@@ -208,6 +235,46 @@ fun FinanceScreen(
                 }
             }
         }
+    }
+
+    if (partialEntry != null) {
+        val pe = partialEntry!!
+        var partialValStr by remember(pe.id) { mutableStateOf("%.2f".format(pe.saldoRestante).replace(",", ".")) }
+        AlertDialog(
+            onDismissRequest = { partialEntry = null },
+            title = { Text("Baixa Parcial", fontWeight = FontWeight.Black, color = GrafsisNavy) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pe.descricao, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Total: ${pe.valor.toBrl()} • Restante: ${pe.saldoRestante.toBrl()}", fontSize = 12.sp, color = Color(0xFF475569))
+                    OutlinedTextField(
+                        value = partialValStr,
+                        onValueChange = { partialValStr = it },
+                        label = { Text("Valor pago agora (R$)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = GrafsisBlue),
+                    onClick = {
+                        val v = partialValStr.replace(",", ".").toDoubleOrNull() ?: 0.0
+                        if (v > 0) {
+                            scope.launch {
+                                SupabaseRepository.registerPartialFinancePayment(pe.id, v)
+                                partialEntry = null
+                                onEntriesChanged()
+                            }
+                        }
+                    }
+                ) { Text("Confirmar Baixa", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { partialEntry = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     if (showNewDialog != null) {

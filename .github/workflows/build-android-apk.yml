@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.009.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.011.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,16 +54,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.009)
+          name: GRAFSIS Mobile Android (v1.011)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.009** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.011** (Kotlin + Jetpack Compose).
 
-            ### Novidades da v1.009:
-            - **Tela Inicial Harmonizada**: Logo GRAFSIS ampliada, switch **Manter Conectado** (off/on), acesso rápido por **Digital / Biometria**, link **www.grafsis.com.br**, **suporte WhatsApp** discreto e versão no rodapé.
-            - **Cabeçalho Renovado**: exibe quem está logado + data de hoje + botão de **Configurações** moderno.
-            - **Configurações do App**: troca de senha de 4 dígitos, preferências de sessão/biometria, informações da conta e acesso ao Manual PDF.
-            - **Etapas Interativas**: cards de resumo clicáveis (Total, Aprovação, Produção, Entregues) e atalho rápido "+ Novo Pedido".
+            ### Novidades da v1.011:
+            - **Financeiro com Baixa Parcial**: registre pagamentos parciais de Contas a Receber e a Pagar com cálculo automático do saldo restante e status `PARCIAL` / `QUITADO`.
+            - **Novos Perfis RBAC**: suporte ao perfil `FINANCEIRO` (somente Contas a Pagar/Receber), além de `PROPRIETARIO` (Master), `GERENTE`, `VENDAS` e `PRODUCAO`.
+            - **Novo Ícone 3D Oficial** nas telas e no launcher do Android.
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.009.apk
+            android-app/dist/GRAFSIS-v1.011.apk
           make_latest: true

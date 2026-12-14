@@ -15,10 +15,13 @@ data class GrafsisUser(
     fun canAccessFinance(): Boolean =
         role.equals("ADMIN", ignoreCase = true) ||
             role.equals("PROPRIETARIO", ignoreCase = true) ||
-            role.equals("GERENTE", ignoreCase = true)
+            role.equals("GERENTE", ignoreCase = true) ||
+            role.equals("VENDAS", ignoreCase = true) ||
+            role.equals("FINANCEIRO", ignoreCase = true)
 
     fun canCreateOrders(): Boolean =
-        !role.equals("PRODUCAO", ignoreCase = true)
+        !role.equals("PRODUCAO", ignoreCase = true) &&
+            !role.equals("FINANCEIRO", ignoreCase = true)
 
     fun canViewValues(): Boolean =
         !role.equals("PRODUCAO", ignoreCase = true)
@@ -106,11 +109,15 @@ data class FinanceEntry(
     val tipo: String, // "receber" ou "pagar"
     val descricao: String,
     val valor: Double,
+    val valorPago: Double = 0.0,
     val dataVencimento: String,
-    val status: String, // "pendente" ou "pago"
+    val status: String, // "pendente", "parcial" ou "pago"
     val formaPagamento: String = "",
     val pedidoId: String = ""
-)
+) {
+    val saldoRestante: Double
+        get() = if (status == "pago") 0.0 else (valor - valorPago).coerceAtLeast(0.0)
+}
 
 data class OrderPhase(
     val id: String,

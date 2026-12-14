@@ -8,10 +8,11 @@ const LIBERAR_TUDO = false; // Controle de acesso ativo por perfil e hierarquia
 
 const ROLES = {
   ADMIN: 'ADMIN',               // Administrador do Sistema / Desenvolvedor (Soberania Total)
-  PROPRIETARIO: 'PROPRIETARIO', // Proprietário da Gráfica (Soberania na sua empresa)
-  GERENTE: 'GERENTE',           // Gerência Operacional
-  VENDAS: 'VENDAS',             // Comercial & Vendas
-  PRODUCAO: 'PRODUCAO'          // Operador de Oficina & Produção
+  PROPRIETARIO: 'PROPRIETARIO', // Perfil Master / Proprietário (bloqueia todos, exclui todos)
+  GERENTE: 'GERENTE',           // Gerente Geral (todos os setores)
+  VENDAS: 'VENDAS',             // Vendas (Vendas, Financeiro e Produção das suas vendas)
+  FINANCEIRO: 'FINANCEIRO',     // Financeiro (somente Contas a Pagar e Receber)
+  PRODUCAO: 'PRODUCAO'          // Produção (O.S. sem valores, solicita material, vê estoque)
 };
 
 const ROLE_PERMISSIONS = {
@@ -19,7 +20,7 @@ const ROLE_PERMISSIONS = {
     name: 'Admin do Sistema',
     level: 6,
     badgeColor: 'bg-red-100 text-red-700 border-red-200',
-    tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance', 'owner', 'tenants', 'settings'],
+    tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance', 'owner', 'tenants', 'saas', 'settings'],
     canCreateOrders: true,
     canViewCosts: true,
     canEditPrices: true,
@@ -27,17 +28,20 @@ const ROLE_PERMISSIONS = {
     canManageSuppliers: true,
     canManageSettings: true,
     canManageUsers: true,
+    canBlockUsers: true,
     canDeleteRecords: true,
     canManageTenants: true,
     canBlockCompanies: true,
     canViewSaleValues: true,
-    canManageNewsFeed: true
+    canManageNewsFeed: true,
+    canRequestMaterial: true,
+    onlyOwnSalesProduction: false
   },
   PROPRIETARIO: {
-    name: 'Proprietário',
+    name: 'Master (Proprietário)',
     level: 5,
     badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-    tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance', 'owner'],
+    tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance', 'owner', 'saas', 'settings'],
     canCreateOrders: true,
     canViewCosts: true,
     canEditPrices: true,
@@ -45,14 +49,17 @@ const ROLE_PERMISSIONS = {
     canManageSuppliers: true,
     canManageSettings: true,
     canManageUsers: true,
+    canBlockUsers: true,
     canDeleteRecords: true,
     canManageTenants: false,
     canBlockCompanies: false,
     canViewSaleValues: true,
-    canManageNewsFeed: true
+    canManageNewsFeed: true,
+    canRequestMaterial: true,
+    onlyOwnSalesProduction: false
   },
   GERENTE: {
-    name: 'Gerente Geral',
+    name: 'Gerente (Todos Setores)',
     level: 4,
     badgeColor: 'bg-purple-100 text-purple-700 border-purple-200',
     tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance'],
@@ -63,35 +70,62 @@ const ROLE_PERMISSIONS = {
     canManageSuppliers: true,
     canManageSettings: false,
     canManageUsers: false,
+    canBlockUsers: false,
     canDeleteRecords: true,
     canManageTenants: false,
     canBlockCompanies: false,
     canViewSaleValues: true,
-    canManageNewsFeed: true
+    canManageNewsFeed: true,
+    canRequestMaterial: true,
+    onlyOwnSalesProduction: false
   },
   VENDAS: {
-    name: 'Comercial & Vendas',
+    name: 'Vendas',
     level: 3,
     badgeColor: 'bg-blue-100 text-blue-700 border-blue-200',
-    tabs: ['dashboard', 'sales', 'production', 'products', 'clients'],
+    tabs: ['dashboard', 'sales', 'production', 'products', 'clients', 'finance'],
     canCreateOrders: true,
     canViewCosts: false,
     canEditPrices: false,
-    canViewFinance: false,
+    canViewFinance: true,
     canManageSuppliers: false,
     canManageSettings: false,
     canManageUsers: false,
+    canBlockUsers: false,
     canDeleteRecords: false,
     canManageTenants: false,
     canBlockCompanies: false,
     canViewSaleValues: true,
-    canManageNewsFeed: false
+    canManageNewsFeed: false,
+    canRequestMaterial: false,
+    onlyOwnSalesProduction: true
+  },
+  FINANCEIRO: {
+    name: 'Financeiro',
+    level: 3,
+    badgeColor: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    tabs: ['finance', 'dashboard'],
+    canCreateOrders: false,
+    canViewCosts: true,
+    canEditPrices: false,
+    canViewFinance: true,
+    canManageSuppliers: false,
+    canManageSettings: false,
+    canManageUsers: false,
+    canBlockUsers: false,
+    canDeleteRecords: false,
+    canManageTenants: false,
+    canBlockCompanies: false,
+    canViewSaleValues: true,
+    canManageNewsFeed: false,
+    canRequestMaterial: false,
+    onlyOwnSalesProduction: false
   },
   PRODUCAO: {
-    name: 'Operador de Produção',
+    name: 'Produção',
     level: 2,
     badgeColor: 'bg-amber-100 text-amber-700 border-amber-200',
-    tabs: ['dashboard', 'production'],
+    tabs: ['production', 'products', 'dashboard'],
     canCreateOrders: false,
     canViewCosts: false,
     canEditPrices: false,
@@ -99,11 +133,14 @@ const ROLE_PERMISSIONS = {
     canManageSuppliers: false,
     canManageSettings: false,
     canManageUsers: false,
+    canBlockUsers: false,
     canDeleteRecords: false,
     canManageTenants: false,
     canBlockCompanies: false,
     canViewSaleValues: false,
-    canManageNewsFeed: false
+    canManageNewsFeed: false,
+    canRequestMaterial: true,
+    onlyOwnSalesProduction: false
   }
 };
 

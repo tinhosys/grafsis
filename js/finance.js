@@ -14,9 +14,15 @@ window.financeModule = {
     const userRole = String(currentUser.role || currentUser.tipo || currentUser.perfil || '').toLowerCase();
     const canDeleteFinance = (userRole === 'proprietario' || userRole === 'admin' || userRole === 'gerente');
 
-    // Totais globais
-    const totalReceber = allFinance.filter(f => f.tipo === 'receber' && f.status !== 'pago').reduce((a, b) => a + (parseFloat(b.valor)||0), 0);
-    const totalPagar = allFinance.filter(f => f.tipo === 'pagar' && f.status !== 'pago').reduce((a, b) => a + (parseFloat(b.valor)||0), 0);
+    // Totais globais considerando saldo restante real (suporte a Baixa Parcial)
+    const getSaldo = (f) => {
+      if (f.status === 'pago') return 0;
+      const tot = parseFloat(f.valor) || 0;
+      const pago = parseFloat(f.valor_pago) || 0;
+      return Math.max(0, tot - pago);
+    };
+    const totalReceber = allFinance.filter(f => f.tipo === 'receber' && f.status !== 'pago').reduce((a, b) => a + getSaldo(b), 0);
+    const totalPagar = allFinance.filter(f => f.tipo === 'pagar' && f.status !== 'pago').reduce((a, b) => a + getSaldo(b), 0);
     const saldo = totalReceber - totalPagar;
 
     // Aplicação dos filtros do topo (Imagem 4: período de busca X e Y, combo a receber / a pagar / todos)
@@ -124,16 +130,24 @@ window.financeModule = {
                     <td class="p-3 font-mono text-xs">${f.data_vencimento ? f.data_vencimento.split('-').reverse().join('/') : '-'}</td>
                     <!-- IMAGEM 4: Alinhamento do valor na linha verde à direita sempre (text-right) -->
                     <td class="p-3 text-right font-bold font-mono ${f.tipo === 'receber' ? 'text-emerald-700' : 'text-rose-700'}">
-                      R$ ${Number(f.valor||0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <div>R$ ${Number(f.valor||0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                      ${(parseFloat(f.valor_pago) || 0) > 0 && f.status !== 'pago' ? `
+                        <div class="text-[10px] text-blue-600 font-semibold">
+                          Pago: R$ ${Number(f.valor_pago||0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} &bull; Falta: R$ ${Math.max(0, (parseFloat(f.valor)||0) - (parseFloat(f.valor_pago)||0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </div>
+                      ` : ''}
                     </td>
                     <td class="p-3">
-                      <span class="px-2 py-0.5 rounded text-xs font-medium ${f.status === 'pago' ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-800'}">
-                        ${f.status === 'pago' ? 'Quitado' : 'Pendente'}
+                      <span class="px-2 py-0.5 rounded text-xs font-medium ${f.status === 'pago' ? 'bg-slate-100 text-slate-700' : f.status === 'parcial' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}">
+                        ${f.status === 'pago' ? 'Quitado' : f.status === 'parcial' ? 'Parcial' : 'Pendente'}
                       </span>
                     </td>
                     <td class="p-3 text-right">
-                      <div class="inline-flex gap-2 items-center">
+                      <div class="inline-flex gap-1.5 items-center flex-wrap justify-end">
                         ${f.status !== 'pago' ? `
+                          <button onclick="financeModule.openPartialPaymentModal('${f.id}')" class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-1 rounded font-semibold border border-blue-200 cursor-pointer" title="Registrar pagamento parcial">
+                            Baixa Parcial
+                          </button>
                           <button onclick="financeModule.markPaid('${f.id}')" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded font-semibold border border-emerald-200 cursor-pointer">
                             Dar Baixa
                           </button>
@@ -229,11 +243,47 @@ window.financeModule = {
     const entries = window.store.getFinance();
     const item = entries.find(e => e.id === id);
     if (item) {
+      item.valor_pago = parseFloat(item.valor) || 0;
       item.status = 'pago';
       item.data_pagamento = new Date().toISOString();
       window.store.save('grafsis_finance', entries);
       this.render();
     }
+  },
+
+  openPartialPaymentModal(id) {
+    const entries = window.store.getFinance();
+    const item = entries.find(e => e.id === id);
+    if (!item) return;
+    const total = parseFloat(item.valor) || 0;
+    const jaPago = parseFloat(item.valor_pago) || 0;
+    const restante = Math.max(0, total - jaPago);
+    const raw = prompt(
+      `Baixa Parcial — ${item.descricao}\nTotal: R$ ${total.toFixed(2)} | Já pago: R$ ${jaPago.toFixed(2)} | Restante: R$ ${restante.toFixed(2)}\n\nInforme o valor pago agora (R$):`,
+      restante.toFixed(2)
+    );
+    if (raw === null) return;
+    const val = parseFloat(String(raw).replace(',', '.'));
+    if (isNaN(val) || val <= 0) {
+      alert('Informe um valor numérico maior que zero.');
+      return;
+    }
+    const novoPago = Math.min(total, jaPago + val);
+    item.valor_pago = novoPago;
+    item.historico_baixas = Array.isArray(item.historico_baixas) ? item.historico_baixas : [];
+    item.historico_baixas.push({
+      valor: val,
+      data: new Date().toLocaleString('pt-BR'),
+      autor: window.authModule?.getCurrentUser()?.operador || 'Operador'
+    });
+    if (novoPago >= total - 0.01) {
+      item.status = 'pago';
+      item.data_pagamento = new Date().toISOString();
+    } else {
+      item.status = 'parcial';
+    }
+    window.store.save('grafsis_finance', entries);
+    this.render();
   },
 
   delete(id) {

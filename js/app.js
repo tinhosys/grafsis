@@ -508,7 +508,7 @@ window.app = {
   },
 
   updateVersionDisplay() {
-    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.010').trim();
+    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.011').trim();
     const versionTag = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`;
 
     document.querySelectorAll('.grafsis-version-label').forEach(el => {
@@ -614,6 +614,9 @@ window.app = {
         break;
       case 'tenants':
         this.renderTenants();
+        break;
+      case 'saas':
+        if (window.saasModule) window.saasModule.render();
         break;
       case 'settings':
         this.renderSettings();

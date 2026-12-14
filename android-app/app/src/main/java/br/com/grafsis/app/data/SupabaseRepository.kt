@@ -763,6 +763,7 @@ object SupabaseRepository {
                     tipo = o.optString("tipo", "receber"),
                     descricao = o.optString("descricao", "Lançamento"),
                     valor = o.optDouble("valor", 0.0),
+                    valorPago = o.optDouble("valor_pago", if (o.optString("status") == "pago") o.optDouble("valor", 0.0) else 0.0),
                     dataVencimento = o.optString("data_vencimento", ""),
                     status = o.optString("status", "pendente"),
                     formaPagamento = o.optString("forma_pagamento", ""),
@@ -842,4 +843,35 @@ object SupabaseRepository {
         saveLocalJson("cache_finance", existing.toString())
         Result.success(Unit)
     }
+
+    suspend fun registerPartialFinancePayment(entryId: String, amountNow: Double): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val existing = try { JSONArray(loadLocalJson("cache_finance") ?: "[]") } catch (_: Exception) { JSONArray() }
+            var newStatus = "parcial"
+            var newPaid = amountNow
+            for (i in 0 until existing.length()) {
+                val o = existing.optJSONObject(i) ?: continue
+                if (o.optString("id") == entryId) {
+                    val total = o.optDouble("valor", 0.0)
+                    val prevPaid = o.optDouble("valor_pago", 0.0)
+                    newPaid = (prevPaid + amountNow).coerceAtMost(total)
+                    newStatus = if (newPaid >= total - 0.01) "pago" else "parcial"
+                    o.put("valor_pago", newPaid)
+                    o.put("status", newStatus)
+                    break
+                }
+            }
+            try {
+                val payload = JSONObject().apply {
+                    put("status", newStatus)
+                    if (newStatus == "pago") put("data_pagamento", todayIso())
+                }
+                val req = baseRequest("financeiro_lancamentos?id=eq.$entryId")
+                    .patch(payload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(req).execute().close()
+            } catch (_: Exception) {}
+            saveLocalJson("cache_finance", existing.toString())
+            Result.success(Unit)
+        }
 }
