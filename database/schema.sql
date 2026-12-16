@@ -232,3 +232,10 @@ ALTER TABLE tenants ADD COLUMN IF NOT EXISTS proprietario_celular VARCHAR(30);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS proprietario_email VARCHAR(150);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS proprietario_foto_url TEXT;
 
+-- Atualizações v1.013 (Custos 3D por Empresa, Anexos no Pedido e Regra Estrita 1 CPF = 1 Empresa)
+ALTER TABLE empresas_tenants ADD COLUMN IF NOT EXISTS config_3d JSONB;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS anexos_repo JSONB DEFAULT '[]';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_cpf_unico
+  ON usuarios (regexp_replace(COALESCE(cpf, ''), '\D', '', 'g'))
+  WHERE length(regexp_replace(COALESCE(cpf, ''), '\D', '', 'g')) = 11;
+

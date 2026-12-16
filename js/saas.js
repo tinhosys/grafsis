@@ -449,7 +449,7 @@ window.saasModule = {
     document.body.insertAdjacentHTML('beforeend', html);
   },
 
-  saveNewUserForCnpj(e, companyId) {
+  async saveNewUserForCnpj(e, companyId) {
     e.preventDefault();
     const f = e.target;
     const cpfClean = this.cleanDigits(f.cpf.value);
@@ -458,10 +458,32 @@ window.saasModule = {
       return;
     }
     const users = window.authModule.getUsers();
-    if (users.some(u => this.cleanDigits(u.cpf) === cpfClean)) {
-      alert('Este CPF já está cadastrado no sistema!');
+    const existingLocal = users.find(u => this.cleanDigits(u.cpf) === cpfClean);
+    if (existingLocal) {
+      const otherComp = this.getCompanies().find(c => String(c.id) === String(existingLocal.empresa_id));
+      const compLabel = otherComp ? (otherComp.nome_fantasia || otherComp.razao_social) : (existingLocal.empresa_id || 'outra empresa');
+      alert(`Acesso negado: Este CPF já está vinculado à empresa "${compLabel}".\nCada CPF só pode estar ligado a UMA única empresa no sistema.`);
       return;
     }
+
+    // Verificação direta na base de dados Supabase (1 CPF = 1 Empresa)
+    if (window.store && window.store.supabaseClient) {
+      try {
+        const { data: remoteUsers } = await window.store.supabaseClient
+          .from('usuarios')
+          .select('id, cpf, empresa_id');
+        if (Array.isArray(remoteUsers)) {
+          const conflict = remoteUsers.find(ru => this.cleanDigits(ru.cpf) === cpfClean);
+          if (conflict) {
+            alert(`Acesso negado (Base de Dados): Este CPF já está vinculado à empresa ID "${conflict.empresa_id || '001'}".\nCada CPF só pode estar ligado a UMA única empresa.`);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('[SaaS] Aviso ao validar CPF no Supabase:', err);
+      }
+    }
+
     const comp = this.getCompanies().find(c => c.id === companyId);
     const op = f.operador.value.trim();
     const senha = (f.senha.value || '0000').trim().slice(0, 4);
@@ -486,25 +508,57 @@ window.saasModule = {
     users.push(newUser);
     window.authModule.saveUsersLocal(users);
     if (window.store && window.store.supabaseClient) {
-      window.store.pushRecord('usuarios', newUser).catch(() => {});
+      try {
+        await window.store.supabaseClient.from('usuarios').upsert({
+          id: newUser.id,
+          operador: newUser.operador,
+          nome: newUser.nome,
+          cpf: newUser.cpf,
+          login: newUser.login,
+          senha: newUser.senha,
+          pin: newUser.pin,
+          email: newUser.email || null,
+          role: newUser.role,
+          ativo: newUser.ativo,
+          tentativas_senha_padrao: newUser.tentativas_senha_padrao,
+          empresa_id: newUser.empresa_id,
+          data_cadastro: newUser.data_cadastro
+        });
+      } catch (err) {
+        console.warn('[SaaS] Falha ao gravar usuário no Supabase:', err);
+      }
     }
     document.getElementById('saas-user-modal')?.remove();
     this.render();
   },
 
-  toggleUserBlock(userId) {
+  async toggleUserBlock(userId) {
     const users = window.authModule.getUsers();
     const u = users.find(x => x.id === userId);
     if (!u || u.role === 'ADMIN') return;
     u.ativo = u.ativo === false ? true : false;
     window.authModule.saveUsersLocal(users);
+    if (window.store && window.store.supabaseClient) {
+      try {
+        await window.store.supabaseClient.from('usuarios').update({ ativo: u.ativo }).eq('id', u.id);
+      } catch (err) {
+        console.warn('[SaaS] Falha ao atualizar status do usuário no Supabase:', err);
+      }
+    }
     this.render();
   },
 
-  deleteUser(userId) {
+  async deleteUser(userId) {
     if (!confirm('Excluir permanentemente este usuário?')) return;
     const users = window.authModule.getUsers().filter(x => x.id !== userId);
     window.authModule.saveUsersLocal(users);
+    if (window.store && window.store.supabaseClient) {
+      try {
+        await window.store.supabaseClient.from('usuarios').delete().eq('id', userId);
+      } catch (err) {
+        console.warn('[SaaS] Falha ao excluir usuário no Supabase:', err);
+      }
+    }
     this.render();
   },
 

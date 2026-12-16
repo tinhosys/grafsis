@@ -515,18 +515,48 @@ class GrafsisAuth {
       throw new Error(`Já existe um operador com o nome "${op}" cadastrado nesta empresa/gráfica.`);
     }
 
-    // 3. Validação do CPF do Usuário: Chave Única obrigatória (não pode repetir entre usuários ativos)
+    // 3. Validação do CPF do Usuário: Chave Única obrigatória (Cada CPF só pode estar ligado a UMA única empresa)
     const cpfClean = this.cleanDigits(user.cpf);
     if (!cpfClean || cpfClean.length !== 11) {
       throw new Error('CPF do usuário é obrigatório e deve conter 11 dígitos válidos.');
     }
-    const cpfDuplicate = users.some(u => 
-      u.id !== user.id && 
-      this.cleanDigits(u.cpf) === cpfClean && 
-      u.ativo !== false
+    const existingCpfUser = users.find(u =>
+      u.id !== user.id &&
+      this.cleanDigits(u.cpf) === cpfClean
     );
-    if (cpfDuplicate) {
-      throw new Error('Operação negada: Já existe um usuário ATIVO cadastrado com este CPF.');
+    if (existingCpfUser) {
+      const otherEmpId = existingCpfUser.empresa_id || '001';
+      if (String(otherEmpId) !== String(empId)) {
+        const tenants = window.store?.getTenants ? window.store.getTenants() : [];
+        const otherEmp = tenants.find(t => String(t.id) === String(otherEmpId));
+        const otherName = otherEmp ? (otherEmp.nome_fantasia || otherEmp.razao_social || otherEmpId) : otherEmpId;
+        throw new Error(`Operação negada: O CPF informado já está vinculado à empresa "${otherName}". Cada CPF só pode estar ligado a UMA única empresa.`);
+      }
+      throw new Error('Operação negada: Já existe um usuário cadastrado com este CPF nesta empresa.');
+    }
+
+    // Validação direta na base de dados Supabase (garante unicidade global 1 CPF = 1 Empresa)
+    if (window.store && window.store.supabaseClient) {
+      try {
+        const { data: remoteUsers } = await window.store.supabaseClient
+          .from('usuarios')
+          .select('id, cpf, empresa_id, nome, operador');
+        if (Array.isArray(remoteUsers)) {
+          const remoteConflict = remoteUsers.find(ru =>
+            ru.id !== user.id &&
+            this.cleanDigits(ru.cpf) === cpfClean
+          );
+          if (remoteConflict) {
+            const remoteEmpId = remoteConflict.empresa_id || '001';
+            if (String(remoteEmpId) !== String(empId)) {
+              throw new Error(`Operação negada (Base Online): Este CPF já está vinculado a outra empresa (ID ${remoteEmpId}). Cada CPF só pode estar ligado a UMA empresa.`);
+            }
+            throw new Error('Operação negada (Base Online): Este CPF já está cadastrado na base de dados.');
+          }
+        }
+      } catch (err) {
+        if (err && err.message && err.message.startsWith('Operação negada')) throw err;
+      }
     }
 
     // 4. Tratamento de senha padrão '0000'

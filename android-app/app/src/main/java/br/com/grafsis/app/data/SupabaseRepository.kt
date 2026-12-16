@@ -129,32 +129,63 @@ object SupabaseRepository {
                         isCloudOnline = true
                         cloudNotice = "100% Conectado na Nuvem"
                         val arr = JSONArray(resp.body?.string() ?: "[]")
+                        var matchedObj: JSONObject? = null
+                        val matchedCompanies = mutableSetOf<String>()
                         for (i in 0 until arr.length()) {
                             val o = arr.getJSONObject(i)
                             val uCpf = o.optString("cpf", "").replace(Regex("\\D"), "")
                             val uLogin = o.optString("login", "").trim()
-                            val uSenha = o.optString("senha", o.optString("pin", ""))
-                            val ativo = o.optBoolean("ativo", true)
                             val matchId = (digits.isNotEmpty() && uCpf == digits) ||
                                 uLogin.equals(input, ignoreCase = true)
                             if (matchId) {
-                                if (!ativo) return@withContext Result.failure(Exception("Usuário desativado."))
-                                if (uSenha == pass) {
-                                    return@withContext Result.success(
-                                        GrafsisUser(
-                                            id = o.optString("id"),
-                                            operador = o.optString("operador", uLogin),
-                                            nome = o.optString("nome", uLogin),
-                                            cpf = o.optString("cpf"),
-                                            login = uLogin,
-                                            role = o.optString("role", "VENDAS"),
-                                            empresaId = o.optString("empresa_id", "001")
-                                        )
-                                    )
-                                } else {
-                                    return@withContext Result.failure(Exception("Senha incorreta."))
-                                }
+                                val emp = o.optString("empresa_id", "001").ifBlank { "001" }
+                                if (uCpf.length == 11) matchedCompanies.add(emp)
+                                if (matchedObj == null) matchedObj = o
                             }
+                        }
+                        if (matchedObj != null) {
+                            val o = matchedObj
+                            val uLogin = o.optString("login", "").trim()
+                            val uSenha = o.optString("senha", o.optString("pin", ""))
+                            val ativo = o.optBoolean("ativo", true)
+                            val role = o.optString("role", "VENDAS")
+                            val empId = o.optString("empresa_id", "001").ifBlank { "001" }
+                            if (matchedCompanies.size > 1 && !role.equals("ADMIN", ignoreCase = true)) {
+                                return@withContext Result.failure(
+                                    Exception("Acesso bloqueado: este CPF está vinculado a mais de uma empresa. Cada CPF só pode estar ligado a UMA empresa.")
+                                )
+                            }
+                            if (!ativo) return@withContext Result.failure(Exception("Usuário desativado."))
+                            if (uSenha != pass) return@withContext Result.failure(Exception("Senha incorreta."))
+
+                            // Verifica se a empresa vinculada ao CPF está ativa na base de dados
+                            if (!role.equals("ADMIN", ignoreCase = true)) {
+                                try {
+                                    val empReq = baseRequest("empresas_tenants?id=eq.$empId&select=id,ativo,nome_fantasia").get().build()
+                                    client.newCall(empReq).execute().use { empResp ->
+                                        if (empResp.isSuccessful) {
+                                            val empArr = JSONArray(empResp.body?.string() ?: "[]")
+                                            if (empArr.length() > 0 && !empArr.getJSONObject(0).optBoolean("ativo", true)) {
+                                                return@withContext Result.failure(
+                                                    Exception("Acesso negado: a empresa vinculada a este CPF está bloqueada.")
+                                                )
+                                            }
+                                        }
+                                    }
+                                } catch (_: Exception) {}
+                            }
+
+                            return@withContext Result.success(
+                                GrafsisUser(
+                                    id = o.optString("id"),
+                                    operador = o.optString("operador", uLogin),
+                                    nome = o.optString("nome", uLogin),
+                                    cpf = o.optString("cpf"),
+                                    login = uLogin,
+                                    role = role,
+                                    empresaId = empId
+                                )
+                            )
                         }
                     } else {
                         isCloudOnline = false
@@ -311,6 +342,50 @@ object SupabaseRepository {
         } catch (_: Exception) {}
         "TOP DIGITAL"
     }
+
+    // ==================== PARÂMETROS DE CUSTO 3D (NUVEM + LOCAL) ====================
+    suspend fun fetchPricing3DConfig(empresaId: String): Pricing3DConfig = withContext(Dispatchers.IO) {
+        val emp = empresaId.ifBlank { "001" }
+        try {
+            val req = baseRequest("empresas_tenants?id=eq.$emp&select=id,config_3d").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val arr = JSONArray(resp.body?.string() ?: "[]")
+                    if (arr.length() > 0) {
+                        val cfgObj = arr.getJSONObject(0).optJSONObject("config_3d")
+                        if (cfgObj != null) {
+                            saveLocalJson("pricing_3d_config_$emp", cfgObj.toString())
+                            return@withContext Pricing3D.configFromJson(cfgObj)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        val cached = loadLocalJson("pricing_3d_config_$emp")
+        if (!cached.isNullOrBlank()) {
+            try {
+                return@withContext Pricing3D.configFromJson(JSONObject(cached))
+            } catch (_: Exception) {}
+        }
+        Pricing3D.defaultConfig
+    }
+
+    suspend fun savePricing3DConfig(empresaId: String, config: Pricing3DConfig): Result<Pricing3DConfig> =
+        withContext(Dispatchers.IO) {
+            val emp = empresaId.ifBlank { "001" }
+            val cfgJson = Pricing3D.configToJson(config)
+            saveLocalJson("pricing_3d_config_$emp", cfgJson.toString())
+            try {
+                val payload = JSONObject().apply {
+                    put("config_3d", cfgJson)
+                }
+                val req = baseRequest("empresas_tenants?id=eq.$emp")
+                    .patch(payload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(req).execute().close()
+            } catch (_: Exception) {}
+            Result.success(config)
+        }
 
     suspend fun createClient(
         nome: String,
@@ -517,6 +592,19 @@ object SupabaseRepository {
                     )
                 }
             }
+            val fotoArte = o.optString("foto_arte_url", "")
+            if (anexosList.isEmpty() && fotoArte.isNotBlank()) {
+                anexosList.add(
+                    OrderAttachment(
+                        id = "arte-${o.optString("id")}",
+                        tipo = if (fotoArte.startsWith("http")) "drive" else "foto",
+                        titulo = if (fotoArte.startsWith("http")) "Link Layout / Drive" else "Layout Anexado",
+                        dataOrUrl = fotoArte,
+                        autor = o.optString("vendedor", ""),
+                        createdAt = o.optString("created_at", "")
+                    )
+                )
+            }
 
             val histList = mutableListOf<OrderChatEvent>()
             val histArr = o.optJSONArray("historico")
@@ -640,6 +728,10 @@ object SupabaseRepository {
             put("empresa_id", order.empresaId)
             put("itens", itensJson)
             put("historico", histJson)
+            val primaryArt = order.anexos.firstOrNull()?.dataOrUrl.orEmpty()
+            if (primaryArt.isNotBlank()) {
+                put("foto_arte_url", primaryArt)
+            }
             put("updated_at", nowIso())
             if (includeLocalFields) {
                 put("cliente_nome", order.clienteNome)

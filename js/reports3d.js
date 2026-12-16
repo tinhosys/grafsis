@@ -60,6 +60,35 @@ window.grafsis3D = {
     try {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(cfg));
     } catch (e) {}
+    // Sincronização direta com a base de dados Supabase (por empresa_id)
+    if (window.store && window.store.supabaseClient) {
+      const currentUser = window.authModule?.getCurrentUser ? window.authModule.getCurrentUser() : null;
+      const empId = (currentUser && currentUser.empresa_id) ? String(currentUser.empresa_id) : '001';
+      window.store.supabaseClient
+        .from('empresas_tenants')
+        .update({ config_3d: cfg })
+        .eq('id', empId)
+        .then(() => {})
+        .catch(() => {});
+    }
+  },
+
+  async loadConfigFromCloud() {
+    if (!window.store || !window.store.supabaseClient) return this.getConfig();
+    try {
+      const currentUser = window.authModule?.getCurrentUser ? window.authModule.getCurrentUser() : null;
+      const empId = (currentUser && currentUser.empresa_id) ? String(currentUser.empresa_id) : '001';
+      const { data } = await window.store.supabaseClient
+        .from('empresas_tenants')
+        .select('id, config_3d')
+        .eq('id', empId)
+        .maybeSingle();
+      if (data && data.config_3d && typeof data.config_3d === 'object') {
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(data.config_3d));
+        return this.getConfig();
+      }
+    } catch (e) {}
+    return this.getConfig();
   },
 
   calculate({ material = 'PLA', gramas = 0, horas = 0, minutos = 0, coresQtd = 1, coresNomes = '', qualidade = 'padrao', markupPercent = null } = {}) {
@@ -366,6 +395,7 @@ window.grafsis3D = {
 
   _standaloneLayoutDataUrl: '',
   _standaloneLayoutName: '',
+  _standaloneLayoutType: '', // 'image' | 'file' | 'drive'
   _lastCreatedOrder: null,
 
   openStandaloneCalculatorModal() {
@@ -374,7 +404,16 @@ window.grafsis3D = {
     const cfg = this.getConfig();
     this._standaloneLayoutDataUrl = '';
     this._standaloneLayoutName = '';
+    this._standaloneLayoutType = '';
     this._lastCreatedOrder = null;
+    this.loadConfigFromCloud().then(cloudCfg => {
+      if (!document.getElementById(modalId) || !cloudCfg) return;
+      const mk = document.getElementById('calc3d-markup');
+      if (mk && mk.value === String(cfg.defaultMarkupPercent)) {
+        mk.value = cloudCfg.defaultMarkupPercent;
+      }
+      this.updateStandaloneCalc();
+    });
 
     const clients = (window.store && window.store.getClients ? window.store.getClients() : []).slice()
       .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || '')));
@@ -469,24 +508,37 @@ window.grafsis3D = {
             </div>
           </div>
 
-          <!-- Descrição da Peça + Botão de Upload do Layout na extremidade direita (Marcação Verde) -->
+          <!-- Descrição da Peça + Upload Layout (Arquivo, Drive, Galeria, Câmera — Marcação Verde) -->
           <div>
             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Descrição da Peça / Cores (opcional)</label>
-            <div class="flex items-stretch gap-2">
+            <div class="flex flex-col sm:flex-row items-stretch gap-2">
               <input type="text" id="calc3d-desc" oninput="grafsis3D.updateStandaloneCalc()" placeholder="Ex: Troféu Corporativo — Preto + Dourado" class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-sm">
-              <label id="calc3d-upload-btn" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-2 border-emerald-400 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition shadow-xs shrink-0 whitespace-nowrap" title="Enviar imagem/layout da peça 3D que será impressa">
-                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
-                <span id="calc3d-upload-label">Upload Layout</span>
-                <input type="file" id="calc3d-layout-upload" accept="image/png, image/jpeg, image/jpg, image/webp" onchange="grafsis3D.handleStandaloneLayoutUpload(this)" class="hidden">
-              </label>
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <label class="px-2.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400 rounded-xl text-[11px] font-black flex items-center gap-1 cursor-pointer transition whitespace-nowrap" title="Enviar qualquer arquivo (imagem, PDF, STL, CDR)">
+                  <span>📎</span><span id="calc3d-upload-label">Arquivo</span>
+                  <input type="file" id="calc3d-layout-upload" accept="image/*,.pdf,.stl,.obj,.3mf,.cdr,.ai,.svg,.zip" onchange="grafsis3D.handleStandaloneLayoutUpload(this, 'file')" class="hidden">
+                </label>
+                <label class="px-2.5 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-400 rounded-xl text-[11px] font-black flex items-center gap-1 cursor-pointer transition whitespace-nowrap" title="Escolher foto da galeria">
+                  <span>🖼️</span><span>Galeria</span>
+                  <input type="file" id="calc3d-layout-gallery" accept="image/*" onchange="grafsis3D.handleStandaloneLayoutUpload(this, 'image')" class="hidden">
+                </label>
+                <label class="px-2.5 py-2 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-400 rounded-xl text-[11px] font-black flex items-center gap-1 cursor-pointer transition whitespace-nowrap" title="Tirar foto direto pela câmera">
+                  <span>📷</span><span>Câmera</span>
+                  <input type="file" id="calc3d-layout-camera" accept="image/*" capture="environment" onchange="grafsis3D.handleStandaloneLayoutUpload(this, 'image')" class="hidden">
+                </label>
+                <button type="button" onclick="grafsis3D.promptStandaloneDriveLink()" class="px-2.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-400 rounded-xl text-[11px] font-black flex items-center gap-1 cursor-pointer transition whitespace-nowrap" title="Vincular link de pasta ou arquivo no Google Drive">
+                  <span>🔗</span><span>Drive</span>
+                </button>
+              </div>
             </div>
             <!-- Preview compacto do layout enviado -->
             <div id="calc3d-layout-preview" class="hidden mt-2 p-2 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
                 <img id="calc3d-layout-thumb" src="" class="w-11 h-11 rounded-lg object-cover border border-emerald-400 shadow-xs shrink-0 cursor-pointer" onclick="window.open(this.src, '_blank')" title="Clique para ampliar o layout">
+                <div id="calc3d-layout-icon" class="hidden w-11 h-11 rounded-lg bg-blue-100 text-blue-700 border border-blue-300 flex items-center justify-center text-lg shrink-0">🔗</div>
                 <div class="min-w-0">
                   <div class="text-xs font-black text-emerald-900 truncate" id="calc3d-layout-filename">Layout anexado</div>
-                  <div class="text-[10px] text-emerald-700 font-medium">Será incluído no Pedido PDF e na O.S. de produção</div>
+                  <div class="text-[10px] text-emerald-700 font-medium" id="calc3d-layout-sub">Será incluído no Pedido PDF, O.S. e salvo na base de dados</div>
                 </div>
               </div>
               <button type="button" onclick="grafsis3D.clearStandaloneLayout()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer shrink-0">Remover</button>
@@ -533,24 +585,38 @@ window.grafsis3D = {
     this.updateStandaloneCalc();
   },
 
-  handleStandaloneLayoutUpload(input) {
+  handleStandaloneLayoutUpload(input, sourceType = 'file') {
     const file = input && input.files && input.files[0];
     if (!file) return;
+    const isImage = (file.type || '').startsWith('image/');
     const reader = new FileReader();
     reader.onload = (ev) => {
       const rawDataUrl = ev.target.result;
-      const finalize = (dataUrl) => {
+      const finalize = (dataUrl, type) => {
         this._standaloneLayoutDataUrl = dataUrl;
         this._standaloneLayoutName = file.name || 'layout-3d.jpg';
+        this._standaloneLayoutType = type;
         const prev = document.getElementById('calc3d-layout-preview');
         const thumb = document.getElementById('calc3d-layout-thumb');
+        const icon = document.getElementById('calc3d-layout-icon');
         const fname = document.getElementById('calc3d-layout-filename');
         const lbl = document.getElementById('calc3d-upload-label');
-        if (thumb) thumb.src = dataUrl;
+        if (type === 'image') {
+          if (thumb) { thumb.src = dataUrl; thumb.classList.remove('hidden'); }
+          if (icon) icon.classList.add('hidden');
+        } else {
+          if (thumb) thumb.classList.add('hidden');
+          if (icon) { icon.textContent = '📎'; icon.classList.remove('hidden'); }
+        }
         if (fname) fname.textContent = `Layout: ${this._standaloneLayoutName}`;
         if (prev) prev.classList.remove('hidden');
-        if (lbl) lbl.textContent = 'Layout OK ✓';
+        if (lbl) lbl.textContent = 'Anexo OK ✓';
       };
+
+      if (!isImage) {
+        finalize(rawDataUrl, 'file');
+        return;
+      }
 
       // Compacta via Canvas para manter leve no banco Supabase / localStorage
       const img = new Image();
@@ -568,25 +634,51 @@ window.grafsis3D = {
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          finalize(canvas.toDataURL('image/jpeg', 0.80));
+          finalize(canvas.toDataURL('image/jpeg', 0.80), 'image');
         } catch (err) {
-          finalize(rawDataUrl);
+          finalize(rawDataUrl, 'image');
         }
       };
-      img.onerror = () => finalize(rawDataUrl);
+      img.onerror = () => finalize(rawDataUrl, 'file');
       img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   },
 
+  promptStandaloneDriveLink() {
+    const url = window.prompt('Cole o link do Google Drive (pasta ou arquivo de layout 3D):', 'https://drive.google.com/');
+    if (!url || !url.trim()) return;
+    const clean = url.trim();
+    if (!/^https?:\/\//i.test(clean)) {
+      if (window.grafsisAlert) window.grafsisAlert('Informe uma URL válida iniciando com http:// ou https://', 'GRAFSIS - Google Drive');
+      return;
+    }
+    this._standaloneLayoutDataUrl = clean;
+    this._standaloneLayoutName = 'Repositório Google Drive';
+    this._standaloneLayoutType = 'drive';
+    const prev = document.getElementById('calc3d-layout-preview');
+    const thumb = document.getElementById('calc3d-layout-thumb');
+    const icon = document.getElementById('calc3d-layout-icon');
+    const fname = document.getElementById('calc3d-layout-filename');
+    const lbl = document.getElementById('calc3d-upload-label');
+    if (thumb) thumb.classList.add('hidden');
+    if (icon) { icon.textContent = '🔗'; icon.classList.remove('hidden'); }
+    if (fname) fname.textContent = `Drive: ${clean}`;
+    if (prev) prev.classList.remove('hidden');
+    if (lbl) lbl.textContent = 'Drive OK ✓';
+  },
+
   clearStandaloneLayout() {
     this._standaloneLayoutDataUrl = '';
     this._standaloneLayoutName = '';
-    const inp = document.getElementById('calc3d-layout-upload');
-    if (inp) inp.value = '';
+    this._standaloneLayoutType = '';
+    ['calc3d-layout-upload', 'calc3d-layout-gallery', 'calc3d-layout-camera'].forEach(id => {
+      const inp = document.getElementById(id);
+      if (inp) inp.value = '';
+    });
     document.getElementById('calc3d-layout-preview')?.classList.add('hidden');
     const lbl = document.getElementById('calc3d-upload-label');
-    if (lbl) lbl.textContent = 'Upload Layout';
+    if (lbl) lbl.textContent = 'Arquivo';
   },
 
   updateStandaloneCalc() {
@@ -861,7 +953,22 @@ window.grafsis3D = {
       desconto: Number(r.discountAmount.toFixed(2)),
       valor_final: Number(r.finalSale.toFixed(2)),
       itens: [itemObj],
-      repositorio_arquivos: [],
+      repositorio_arquivos: layoutUrl ? [{
+        id: 'lay-' + Date.now(),
+        tipo: this._standaloneLayoutType === 'drive' ? 'drive' : (this._standaloneLayoutType === 'file' ? 'arquivo' : 'foto'),
+        titulo: this._standaloneLayoutName || 'Layout 3D',
+        dataOrUrl: layoutUrl,
+        autor: operatorName,
+        createdAt: nowIso
+      }] : [],
+      anexos_repo: layoutUrl ? [{
+        id: 'lay-' + Date.now(),
+        tipo: this._standaloneLayoutType === 'drive' ? 'drive' : (this._standaloneLayoutType === 'file' ? 'arquivo' : 'foto'),
+        titulo: this._standaloneLayoutName || 'Layout 3D',
+        dataOrUrl: layoutUrl,
+        autor: operatorName,
+        createdAt: nowIso
+      }] : [],
       historico: [{
         fase: 'liberado',
         data: nowIso,

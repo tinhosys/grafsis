@@ -154,21 +154,30 @@ fun LoginScreen(
                             )
                         }
 
-                        Text(
-                            text = "Esqueci a senha",
-                            color = GrafsisBlue,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clickable {
-                                    recCpf = cpfOrLogin
-                                    recEmail = ""
-                                    recError = null
-                                    recMatch = null
-                                    showForgotDialog = true
-                                }
-                                .padding(vertical = 4.dp, horizontal = 2.dp)
-                        )
+                        Button(
+                            onClick = {
+                                recCpf = cpfOrLogin
+                                recEmail = ""
+                                recError = null
+                                recMatch = null
+                                showForgotDialog = true
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF0284C7),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text(
+                                text = "Esqueci a senha",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
 
                     if (errorMsg != null) {
@@ -308,7 +317,7 @@ fun LoginScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Text(
-                    text = "versão 1.012",
+                    text = "versão 1.013",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
