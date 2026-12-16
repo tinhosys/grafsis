@@ -239,3 +239,78 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_cpf_unico
   ON usuarios (regexp_replace(COALESCE(cpf, ''), '\D', '', 'g'))
   WHERE length(regexp_replace(COALESCE(cpf, ''), '\D', '', 'g')) = 11;
 
+-- ==============================================================================
+-- Atualizações v1.014 (Isolamento Total Multi-Empresa / Multi-CNPJ na Base de Dados)
+-- Regra de Ouro: cada CNPJ mantém SOMENTE seus próprios Clientes, Produtos,
+-- Fornecedores, Pedidos/Vendas e Financeiro. Nunca se misturam.
+-- Empresa nova inicia 100% zerada.
+-- ==============================================================================
+ALTER TABLE clientes               ADD COLUMN IF NOT EXISTS empresa_id VARCHAR(50) NOT NULL DEFAULT '001';
+ALTER TABLE clientes               ADD COLUMN IF NOT EXISTS empresa_cnpj VARCHAR(20);
+ALTER TABLE produtos               ADD COLUMN IF NOT EXISTS empresa_id VARCHAR(50) NOT NULL DEFAULT '001';
+ALTER TABLE produtos               ADD COLUMN IF NOT EXISTS empresa_cnpj VARCHAR(20);
+ALTER TABLE fornecedores           ADD COLUMN IF NOT EXISTS empresa_id VARCHAR(50) NOT NULL DEFAULT '001';
+ALTER TABLE fornecedores           ADD COLUMN IF NOT EXISTS empresa_cnpj VARCHAR(20);
+ALTER TABLE pedidos                ADD COLUMN IF NOT EXISTS empresa_id VARCHAR(50) NOT NULL DEFAULT '001';
+ALTER TABLE pedidos                ADD COLUMN IF NOT EXISTS empresa_cnpj VARCHAR(20);
+ALTER TABLE financeiro_lancamentos ADD COLUMN IF NOT EXISTS empresa_id VARCHAR(50) NOT NULL DEFAULT '001';
+ALTER TABLE financeiro_lancamentos ADD COLUMN IF NOT EXISTS empresa_cnpj VARCHAR(20);
+ALTER TABLE usuarios               ADD COLUMN IF NOT EXISTS empresa_cnpj VARCHAR(20);
+
+-- Índices compostos de isolamento por empresa/CNPJ
+CREATE INDEX IF NOT EXISTS idx_clientes_empresa       ON clientes (empresa_id, empresa_cnpj);
+CREATE INDEX IF NOT EXISTS idx_produtos_empresa       ON produtos (empresa_id, empresa_cnpj);
+CREATE INDEX IF NOT EXISTS idx_fornecedores_empresa   ON fornecedores (empresa_id, empresa_cnpj);
+CREATE INDEX IF NOT EXISTS idx_pedidos_empresa        ON pedidos (empresa_id, empresa_cnpj);
+CREATE INDEX IF NOT EXISTS idx_financeiro_empresa     ON financeiro_lancamentos (empresa_id, empresa_cnpj);
+CREATE INDEX IF NOT EXISTS idx_usuarios_empresa       ON usuarios (empresa_id, empresa_cnpj);
+
+-- Regra automática no banco: vincula empresa_cnpj automaticamente a partir de empresas_tenants
+-- e impede qualquer pedido de ficar sem vínculo de empresa/CNPJ
+CREATE OR REPLACE FUNCTION grafsis_enforce_tenant_cnpj()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_cnpj VARCHAR(20);
+BEGIN
+  IF NEW.empresa_id IS NULL OR trim(NEW.empresa_id) = '' THEN
+    RAISE EXCEPTION 'Regra GRAFSIS: todo registro operacional deve estar vinculado a uma empresa (empresa_id/CNPJ).';
+  END IF;
+  SELECT regexp_replace(COALESCE(cnpj, ''), '\D', '', 'g')
+    INTO v_cnpj
+    FROM empresas_tenants
+   WHERE id = NEW.empresa_id
+   LIMIT 1;
+  IF v_cnpj IS NOT NULL AND v_cnpj <> '' THEN
+    NEW.empresa_cnpj := v_cnpj;
+  ELSIF NEW.empresa_cnpj IS NOT NULL THEN
+    NEW.empresa_cnpj := regexp_replace(NEW.empresa_cnpj, '\D', '', 'g');
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_pedidos_enforce_cnpj ON pedidos;
+CREATE TRIGGER trg_pedidos_enforce_cnpj
+  BEFORE INSERT OR UPDATE ON pedidos
+  FOR EACH ROW EXECUTE FUNCTION grafsis_enforce_tenant_cnpj();
+
+DROP TRIGGER IF EXISTS trg_clientes_enforce_cnpj ON clientes;
+CREATE TRIGGER trg_clientes_enforce_cnpj
+  BEFORE INSERT OR UPDATE ON clientes
+  FOR EACH ROW EXECUTE FUNCTION grafsis_enforce_tenant_cnpj();
+
+DROP TRIGGER IF EXISTS trg_produtos_enforce_cnpj ON produtos;
+CREATE TRIGGER trg_produtos_enforce_cnpj
+  BEFORE INSERT OR UPDATE ON produtos
+  FOR EACH ROW EXECUTE FUNCTION grafsis_enforce_tenant_cnpj();
+
+DROP TRIGGER IF EXISTS trg_fornecedores_enforce_cnpj ON fornecedores;
+CREATE TRIGGER trg_fornecedores_enforce_cnpj
+  BEFORE INSERT OR UPDATE ON fornecedores
+  FOR EACH ROW EXECUTE FUNCTION grafsis_enforce_tenant_cnpj();
+
+DROP TRIGGER IF EXISTS trg_financeiro_enforce_cnpj ON financeiro_lancamentos;
+CREATE TRIGGER trg_financeiro_enforce_cnpj
+  BEFORE INSERT OR UPDATE ON financeiro_lancamentos
+  FOR EACH ROW EXECUTE FUNCTION grafsis_enforce_tenant_cnpj();
+

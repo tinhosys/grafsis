@@ -66,7 +66,7 @@ fun SettingsModal(
                         Text("PERFIL & INFORMAÇÕES DO APP", fontSize = 10.sp, fontWeight = FontWeight.Black, color = GrafsisBlue)
                         Text("Operador: ${user.nome}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GrafsisNavy)
                         Text("Perfil: ${user.role} • CPF: ${user.cpf}", fontSize = 11.sp, color = Color(0xFF475569))
-                        Text("Versão do App: GRAFSIS v1.013", fontSize = 11.sp, color = Color(0xFF475569))
+                        Text("Versão do App: GRAFSIS v1.014", fontSize = 11.sp, color = Color(0xFF475569))
                         Text(
                             "Conexão: ${if (SupabaseRepository.isCloudOnline) "100% Online (Nuvem Supabase)" else "Modo Local (Sincronização automática)"}",
                             fontSize = 11.sp,

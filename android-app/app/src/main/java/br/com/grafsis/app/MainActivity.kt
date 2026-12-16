@@ -84,7 +84,8 @@ class MainActivity : FragmentActivity() {
                     cpf = o.optString("cpf"),
                     login = o.optString("login"),
                     role = o.optString("role", "VENDAS"),
-                    empresaId = o.optString("empresaId", "001")
+                    empresaId = o.optString("empresaId", "001"),
+                    empresaCnpj = o.optString("empresaCnpj", "")
                 )
             } catch (_: Exception) {
                 null
@@ -102,6 +103,7 @@ class MainActivity : FragmentActivity() {
                     put("login", user.login)
                     put("role", user.role)
                     put("empresaId", user.empresaId)
+                    put("empresaCnpj", user.empresaCnpj)
                 }
                 ed.putString("saved_user_json", o.toString())
             } else if (!keep) {
@@ -187,19 +189,28 @@ fun GrafsisMobileApp(
     fun syncAll() {
         scope.launch {
             refreshing = true
+            SupabaseRepository.setActiveTenant(user.empresaId, user.empresaCnpj)
             companyName = SupabaseRepository.fetchActiveCompanyName(user.empresaId)
-            val cList = SupabaseRepository.fetchClients().getOrDefault(clients)
+            val cList = SupabaseRepository.fetchClients().getOrDefault(emptyList())
             clients = cList
-            products = SupabaseRepository.fetchProducts().getOrDefault(products)
-            orders = SupabaseRepository.fetchOrders(cList.associateBy { it.id }).getOrDefault(orders)
+            products = SupabaseRepository.fetchProducts().getOrDefault(emptyList())
+            orders = SupabaseRepository.fetchOrders(cList.associateBy { it.id }).getOrDefault(emptyList())
             if (user.canAccessFinance()) {
-                financeEntries = SupabaseRepository.fetchFinance().getOrDefault(financeEntries)
+                financeEntries = SupabaseRepository.fetchFinance().getOrDefault(emptyList())
+            } else {
+                financeEntries = emptyList()
             }
             refreshing = false
         }
     }
 
-    LaunchedEffect(user.id) {
+    LaunchedEffect(user.id, user.empresaId) {
+        // Zera listas em memória ao trocar de usuário/CNPJ para nunca exibir dados de outra gráfica
+        clients = emptyList()
+        products = emptyList()
+        orders = emptyList()
+        financeEntries = emptyList()
+        SupabaseRepository.setActiveTenant(user.empresaId, user.empresaCnpj)
         syncAll()
     }
 

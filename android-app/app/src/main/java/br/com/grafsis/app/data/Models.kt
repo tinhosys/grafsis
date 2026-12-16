@@ -10,7 +10,8 @@ data class GrafsisUser(
     val cpf: String,
     val login: String,
     val role: String,
-    val empresaId: String
+    val empresaId: String,
+    val empresaCnpj: String = ""
 ) {
     fun canAccessFinance(): Boolean =
         role.equals("ADMIN", ignoreCase = true) ||

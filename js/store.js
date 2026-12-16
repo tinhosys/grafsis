@@ -1781,13 +1781,28 @@ class GrafsisStore {
 
   async pullTable(tableName, storageKey) {
     if (!this.supabaseClient) return;
+    const tenantTables = ['clientes', 'produtos', 'fornecedores', 'pedidos', 'financeiro_lancamentos'];
+    const isTenantScoped = tenantTables.includes(tableName);
+    const ctx = this.getActiveTenantContext();
     try {
-      const selectPromise = this.supabaseClient.from(tableName).select('*');
-      const { data, error } = await this.runWithTimeout(selectPromise, 15000);
+      let query = this.supabaseClient.from(tableName).select('*');
+      if (isTenantScoped) {
+        query = query.eq('empresa_id', ctx.empresa_id);
+      }
+      let { data, error } = await this.runWithTimeout(query, 15000);
+      if (error && isTenantScoped && String(error.message || '').toLowerCase().includes('empresa_id')) {
+        // Fallback de compatibilidade se a coluna empresa_id ainda não foi criada na tabela remota
+        if (ctx.empresa_id === '001') {
+          const legacyRes = await this.runWithTimeout(this.supabaseClient.from(tableName).select('*'), 15000);
+          data = legacyRes.data;
+          error = legacyRes.error;
+        } else {
+          data = [];
+          error = null;
+        }
+      }
       if (error) {
         console.warn(`[Supabase] Erro ao buscar ${tableName}:`, error.message);
-        // Não bloqueia a interface imediatamente por conta de uma consulta lenta pontual;
-        // valida a conectividade geral com retry
         this.checkCloudHealth();
         return;
       }
@@ -1801,6 +1816,8 @@ class GrafsisStore {
                 if (parsed.itens && Array.isArray(parsed.itens)) item.itens = parsed.itens;
                 if (parsed.historico && Array.isArray(parsed.historico)) item.historico = parsed.historico;
                 if (parsed.numero) item.numero = parsed.numero;
+                if (parsed.empresa_id) item.empresa_id = parsed.empresa_id;
+                if (parsed.empresa_cnpj) item.empresa_cnpj = parsed.empresa_cnpj;
                 if (parsed.valor_entrada !== undefined) item.valor_entrada = parsed.valor_entrada;
                 if (parsed.valor_recebido !== undefined) item.valor_recebido = parsed.valor_recebido;
                 if (parsed.vendedor) item.vendedor = parsed.vendedor;
@@ -1837,20 +1854,29 @@ class GrafsisStore {
           });
         }
 
+        // Garante que registros trazidos da nuvem respeitam rigorosamente o CNPJ/empresa_id ativo
+        if (isTenantScoped) {
+          data = data.filter(item => {
+            if (!item) return false;
+            if (!item.empresa_id) item.empresa_id = '001';
+            return this.matchesActiveTenant(item);
+          });
+        }
+
         const local = this.getLocal(storageKey);
         const map = new Map();
         const nameMap = new Map();
 
         local.forEach(item => {
           if (item && item.id) map.set(item.id, item);
-          if (tableName === 'produtos' && item && item.nome) {
+          if (tableName === 'produtos' && item && item.nome && this.matchesActiveTenant(item)) {
             nameMap.set(item.nome.trim().toLowerCase(), item.id);
           }
         });
 
         data.forEach(item => {
           if (!item || !item.id) return;
-          // Unifica produtos com o mesmo nome para evitar duplicação caso tenham tido IDs temporários
+          // Unifica produtos com o mesmo nome apenas dentro da mesma empresa/CNPJ
           if (tableName === 'produtos' && item.nome) {
             const normName = item.nome.trim().toLowerCase();
             if (nameMap.has(normName) && nameMap.get(normName) !== item.id) {
@@ -1865,7 +1891,6 @@ class GrafsisStore {
       }
     } catch (err) {
       console.warn(`[Supabase] Falha pull ${tableName}:`, err.message || err);
-      // Checa a conectividade geral antes de tomar qualquer ação destrutiva
       this.checkCloudHealth();
     }
   }
@@ -1884,6 +1909,14 @@ class GrafsisStore {
       if (clean.fornecedor_id && !isValidUUID(clean.fornecedor_id)) clean.fornecedor_id = null;
       if (clean.pedido_id && !isValidUUID(clean.pedido_id)) clean.pedido_id = null;
 
+      // Garante carimbo de empresa_id e empresa_cnpj em todas as tabelas operacionais
+      const tenantTables = ['clientes', 'produtos', 'fornecedores', 'pedidos', 'financeiro_lancamentos'];
+      if (tenantTables.includes(tableName)) {
+        const ctx = this.getActiveTenantContext();
+        clean.empresa_id = clean.empresa_id || ctx.empresa_id;
+        if (ctx.empresa_cnpj && !clean.empresa_cnpj) clean.empresa_cnpj = ctx.empresa_cnpj;
+      }
+
       // Sanitização específica para Produtos: mapeia colunas estritas do banco
       if (tableName === 'produtos') {
         let desc = clean.descricao || '';
@@ -1892,6 +1925,8 @@ class GrafsisStore {
         }
         clean = {
           id: clean.id,
+          empresa_id: clean.empresa_id || this.getActiveTenantContext().empresa_id,
+          empresa_cnpj: clean.empresa_cnpj || this.getActiveTenantContext().empresa_cnpj || null,
           nome: clean.nome || 'Produto',
           categoria: clean.categoria || 'Geral',
           tipo_cobranca: clean.tipo_cobranca || 'unidade',
@@ -1969,6 +2004,8 @@ class GrafsisStore {
           console.warn('[Supabase Fallback] Sincronizando pedido com proteção de colunas e metadados JSON...');
           const metaPayload = {
             numero: clean.numero || null,
+            empresa_id: clean.empresa_id || this.getActiveTenantContext().empresa_id,
+            empresa_cnpj: clean.empresa_cnpj || this.getActiveTenantContext().empresa_cnpj || null,
             vendedor: clean.vendedor || null,
             tipo_operacao: clean.tipo_operacao || null,
             validade_proposta_dias: clean.validade_proposta_dias || null,
@@ -2085,9 +2122,36 @@ class GrafsisStore {
     }
   }
 
-  // Clientes
+  // ==================== ISOLAMENTO MULTI-EMPRESA / MULTI-CNPJ (v1.014) ====================
+  getActiveTenantContext() {
+    const tenant = this.getActiveTenant();
+    const empresa_id = String((tenant && tenant.id) || '001');
+    const empresa_cnpj = String((tenant && tenant.cnpj) || '').replace(/\D/g, '');
+    return { empresa_id, empresa_cnpj, tenant };
+  }
+
+  matchesActiveTenant(record) {
+    if (!record) return false;
+    const { empresa_id, empresa_cnpj } = this.getActiveTenantContext();
+    const recEmpId = record.empresa_id ? String(record.empresa_id) : '001';
+    const recCnpj = record.empresa_cnpj ? String(record.empresa_cnpj).replace(/\D/g, '') : '';
+    if (empresa_cnpj && recCnpj) {
+      return recCnpj === empresa_cnpj;
+    }
+    return recEmpId === empresa_id;
+  }
+
+  stampTenant(record) {
+    if (!record) return record;
+    const { empresa_id, empresa_cnpj } = this.getActiveTenantContext();
+    record.empresa_id = empresa_id;
+    if (empresa_cnpj) record.empresa_cnpj = empresa_cnpj;
+    return record;
+  }
+
+  // Clientes (isolados por CNPJ / empresa_id)
   getClients() {
-    const list = this.getLocal(STORAGE_KEYS.CLIENTS) || [];
+    const list = (this.getLocal(STORAGE_KEYS.CLIENTS) || []).filter(c => this.matchesActiveTenant(c));
     const seen = new Set();
     const deduped = [];
     for (const c of list) {
@@ -2105,13 +2169,18 @@ class GrafsisStore {
 
   async saveClient(client) {
     const clients = this.getLocal(STORAGE_KEYS.CLIENTS) || [];
+    this.stampTenant(client);
     let index = -1;
     if (client.id) {
       index = clients.findIndex(c => String(c.id) === String(client.id));
     }
     if (index < 0 && client.nome && client.telefone_whatsapp) {
       const cleanPhone = (client.telefone_whatsapp || '').replace(/\D/g, '');
-      index = clients.findIndex(c => c.nome && c.nome.toLowerCase().trim() === client.nome.toLowerCase().trim() && (c.telefone_whatsapp || '').replace(/\D/g, '') === cleanPhone);
+      index = clients.findIndex(c =>
+        this.matchesActiveTenant(c) &&
+        c.nome && c.nome.toLowerCase().trim() === client.nome.toLowerCase().trim() &&
+        (c.telefone_whatsapp || '').replace(/\D/g, '') === cleanPhone
+      );
     }
 
     if (index >= 0) {
@@ -2122,7 +2191,7 @@ class GrafsisStore {
       }
       client.created_at = existing.created_at || client.created_at || new Date().toISOString();
       client.updated_at = new Date().toISOString();
-      clients[index] = { ...existing, ...client };
+      clients[index] = this.stampTenant({ ...existing, ...client });
     } else {
       // Novo cliente
       if (!client.id || !isValidUUID(client.id)) {
@@ -2148,38 +2217,39 @@ class GrafsisStore {
     return clients[index >= 0 ? index : 0];
   }
   async deleteClient(id) {
-    const clients = this.getClients().filter(c => c.id !== id);
+    const clients = (this.getLocal(STORAGE_KEYS.CLIENTS) || []).filter(c => !(String(c.id) === String(id) && this.matchesActiveTenant(c)));
     this.saveLocal(STORAGE_KEYS.CLIENTS, clients);
     await this.deleteCloudRecord('clientes', id);
   }
 
-  // Fornecedores
-  getSuppliers() { return this.getLocal(STORAGE_KEYS.SUPPLIERS); }
+  // Fornecedores (isolados por CNPJ / empresa_id)
+  getSuppliers() { return (this.getLocal(STORAGE_KEYS.SUPPLIERS) || []).filter(s => this.matchesActiveTenant(s)); }
   async saveSupplier(supplier) {
-    const suppliers = this.getSuppliers();
+    const suppliers = this.getLocal(STORAGE_KEYS.SUPPLIERS) || [];
+    this.stampTenant(supplier);
     let index = -1;
     if (supplier.id) {
       index = suppliers.findIndex(s => String(s.id) === String(supplier.id));
     }
     if (index < 0 && (supplier.nome_fantasia || supplier.razao_social)) {
       const name = (supplier.nome_fantasia || supplier.razao_social).toLowerCase().trim();
-      index = suppliers.findIndex(s => 
-        (s.nome_fantasia && s.nome_fantasia.toLowerCase().trim() === name) || 
-        (s.razao_social && s.razao_social.toLowerCase().trim() === name)
+      index = suppliers.findIndex(s =>
+        this.matchesActiveTenant(s) && (
+          (s.nome_fantasia && s.nome_fantasia.toLowerCase().trim() === name) ||
+          (s.razao_social && s.razao_social.toLowerCase().trim() === name)
+        )
       );
     }
 
     if (index >= 0) {
-      // Edição in-place do fornecedor existente
       const existing = suppliers[index];
       if (!supplier.id || !isValidUUID(supplier.id)) {
         supplier.id = (existing.id && isValidUUID(existing.id)) ? existing.id : grafsisUUID();
       }
       supplier.created_at = existing.created_at || supplier.created_at || new Date().toISOString();
       supplier.updated_at = new Date().toISOString();
-      suppliers[index] = { ...existing, ...supplier };
+      suppliers[index] = this.stampTenant({ ...existing, ...supplier });
     } else {
-      // Novo fornecedor
       if (!supplier.id || !isValidUUID(supplier.id)) {
         supplier.id = grafsisUUID();
       }
@@ -2192,7 +2262,7 @@ class GrafsisStore {
     return suppliers[index >= 0 ? index : 0];
   }
   async deleteSupplier(id) {
-    const suppliers = this.getSuppliers().filter(s => s.id !== id);
+    const suppliers = (this.getLocal(STORAGE_KEYS.SUPPLIERS) || []).filter(s => !(String(s.id) === String(id) && this.matchesActiveTenant(s)));
     this.saveLocal(STORAGE_KEYS.SUPPLIERS, suppliers);
     await this.deleteCloudRecord('fornecedores', id);
   }
@@ -2256,13 +2326,17 @@ class GrafsisStore {
     return true;
   }
 
-  // Produtos
+  // Produtos (isolados por CNPJ / empresa_id — empresa nova começa 100% zerada!)
   getProducts() {
-    let list = this.getLocal(STORAGE_KEYS.PRODUCTS);
-    if (!list || !Array.isArray(list) || list.length === 0) {
-      list = JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
-      this.saveLocal(STORAGE_KEYS.PRODUCTS, list);
+    const { empresa_id } = this.getActiveTenantContext();
+    let allProds = this.getLocal(STORAGE_KEYS.PRODUCTS) || [];
+    if (!Array.isArray(allProds)) allProds = [];
+    // Somente a empresa matriz padrão '001' recebe catálogo inicial de demonstração se estiver totalmente vazio
+    if (empresa_id === '001' && allProds.length === 0) {
+      allProds = JSON.parse(JSON.stringify(INITIAL_PRODUCTS)).map(p => ({ ...p, empresa_id: '001' }));
+      this.saveLocal(STORAGE_KEYS.PRODUCTS, allProds);
     }
+    const list = allProds.filter(p => this.matchesActiveTenant(p));
     const seen = new Set();
     const deduped = [];
     let needsSave = false;
@@ -2278,32 +2352,31 @@ class GrafsisStore {
         deduped.push(p);
       }
     }
-    if (needsSave && deduped.length) {
-      this.saveLocal(STORAGE_KEYS.PRODUCTS, deduped);
+    if (needsSave && allProds.length) {
+      this.saveLocal(STORAGE_KEYS.PRODUCTS, allProds);
     }
     return deduped;
   }
   async saveProduct(prod) {
-    const prods = this.getProducts();
+    const prods = this.getLocal(STORAGE_KEYS.PRODUCTS) || [];
+    this.stampTenant(prod);
     let index = -1;
     if (prod.id) {
       index = prods.findIndex(p => String(p.id) === String(prod.id));
     }
     if (index < 0 && prod.nome) {
-      index = prods.findIndex(p => p.nome && p.nome.toLowerCase().trim() === prod.nome.toLowerCase().trim());
+      index = prods.findIndex(p => this.matchesActiveTenant(p) && p.nome && p.nome.toLowerCase().trim() === prod.nome.toLowerCase().trim());
     }
 
     if (index >= 0) {
-      // Edição in-place do produto existente
       const existing = prods[index];
       if (!prod.id || !isValidUUID(prod.id)) {
         prod.id = (existing.id && isValidUUID(existing.id)) ? existing.id : grafsisUUID();
       }
       prod.created_at = existing.created_at || prod.created_at || new Date().toISOString();
       prod.updated_at = new Date().toISOString();
-      prods[index] = { ...existing, ...prod };
+      prods[index] = this.stampTenant({ ...existing, ...prod });
     } else {
-      // Novo produto
       if (!prod.id || !isValidUUID(prod.id)) {
         prod.id = grafsisUUID();
       }
@@ -2316,15 +2389,15 @@ class GrafsisStore {
     return prods[index >= 0 ? index : 0];
   }
   async deleteProduct(id) {
-    const prods = this.getProducts().filter(p => p.id !== id);
+    const prods = (this.getLocal(STORAGE_KEYS.PRODUCTS) || []).filter(p => !(String(p.id) === String(id) && this.matchesActiveTenant(p)));
     this.saveLocal(STORAGE_KEYS.PRODUCTS, prods);
     await this.deleteCloudRecord('produtos', id);
   }
 
-  // Pedidos
-  getOrders() { return this.getLocal(STORAGE_KEYS.ORDERS); }
+  // Pedidos (isolados estritamente por CNPJ / empresa_id — nunca se misturam entre gráficas)
+  getOrders() { return (this.getLocal(STORAGE_KEYS.ORDERS) || []).filter(o => this.matchesActiveTenant(o)); }
 
-  // Próximo número de pedido no formato AA + sequência (ex: 260001)
+  // Próximo número de pedido no formato AA + sequência (ex: 260001) por empresa/CNPJ
   getNextOrderNumber(orders) {
     const list = orders || this.getOrders();
     const yy = new Date().getFullYear().toString().slice(-2);
@@ -2338,9 +2411,10 @@ class GrafsisStore {
     return yy + String(maxSeq + 1).padStart(4, '0');
   }
 
-  // Renumera pedidos que compartilham o mesmo número (o mais antigo mantém o número)
+  // Renumera pedidos que compartilham o mesmo número dentro da mesma empresa/CNPJ
   async fixDuplicateOrderNumbers() {
-    const orders = this.getOrders();
+    const allOrders = this.getLocal(STORAGE_KEYS.ORDERS) || [];
+    const orders = allOrders.filter(o => this.matchesActiveTenant(o));
     const groups = new Map();
     orders.forEach(o => {
       if (!o.numero) return;
@@ -2369,25 +2443,26 @@ class GrafsisStore {
       });
     });
     if (changed.length === 0) return [];
-    this.saveLocal(STORAGE_KEYS.ORDERS, orders);
+    this.saveLocal(STORAGE_KEYS.ORDERS, allOrders);
     for (const o of changed) await this.pushRecord('pedidos', o);
     console.warn('[GRAFSIS] Pedidos com número duplicado renumerados:', changed.map(o => o.numero));
     return changed;
   }
 
   async saveOrder(order) {
-    const orders = this.getOrders();
+    const allOrders = this.getLocal(STORAGE_KEYS.ORDERS) || [];
+    this.stampTenant(order);
+    const tenantOrders = allOrders.filter(o => this.matchesActiveTenant(o));
     let existingIndex = -1;
     if (order.id) {
-      existingIndex = orders.findIndex(o => String(o.id) === String(order.id));
+      existingIndex = allOrders.findIndex(o => String(o.id) === String(order.id));
     }
     if (existingIndex < 0 && order.numero) {
-      existingIndex = orders.findIndex(o => String(o.numero) === String(order.numero));
+      existingIndex = allOrders.findIndex(o => this.matchesActiveTenant(o) && String(o.numero) === String(order.numero));
     }
 
     if (existingIndex >= 0) {
-      // Edição in-place do pedido existente
-      const existing = orders[existingIndex];
+      const existing = allOrders[existingIndex];
       if (!order.id || !isValidUUID(order.id)) {
         order.id = (existing.id && isValidUUID(existing.id)) ? existing.id : grafsisUUID();
       }
@@ -2395,29 +2470,26 @@ class GrafsisStore {
       order.created_at = existing.created_at || order.created_at || new Date().toISOString();
       order.data_criacao = existing.data_criacao || order.data_criacao || order.created_at;
       order.updated_at = new Date().toISOString();
-      orders[existingIndex] = { ...existing, ...order };
+      allOrders[existingIndex] = this.stampTenant({ ...existing, ...order });
     } else {
-      // Novo pedido
       if (!order.id || !isValidUUID(order.id)) {
         order.id = grafsisUUID();
       }
       if (!order.numero) {
-        order.numero = this.getNextOrderNumber(orders);
-      } else if (orders.some(o => String(o.numero) === String(order.numero))) {
-        order.numero = this.getNextOrderNumber(orders);
+        order.numero = this.getNextOrderNumber(tenantOrders);
+      } else if (tenantOrders.some(o => String(o.numero) === String(order.numero))) {
+        order.numero = this.getNextOrderNumber(tenantOrders);
       }
       order.created_at = order.created_at || new Date().toISOString();
       order.data_criacao = order.data_criacao || order.created_at;
       order.updated_at = new Date().toISOString();
-      orders.unshift(order);
+      allOrders.unshift(order);
     }
 
-    // Gravação local imediata (Local-First): garante que os dados nunca sejam perdidos e resposta seja instantânea (< 5ms)
-    this.saveLocal(STORAGE_KEYS.ORDERS, orders);
+    this.saveLocal(STORAGE_KEYS.ORDERS, allOrders);
 
-    const savedOrder = orders[existingIndex >= 0 ? existingIndex : 0];
+    const savedOrder = allOrders[existingIndex >= 0 ? existingIndex : 0];
 
-    // Sincronização remota em segundo plano (não bloqueia a interface nem atrasa a operação do usuário)
     if (this.supabaseClient) {
       this.pushRecord('pedidos', savedOrder).catch(err => {
         console.warn('[GRAFSIS] Pedido salvo localmente, sincronização remota em segundo plano:', err.message || err);
@@ -2426,8 +2498,8 @@ class GrafsisStore {
     return savedOrder;
   }
   async updateOrderStatus(orderId, newStatus) {
-    const orders = this.getOrders();
-    const order = orders.find(o => o.id === orderId);
+    const allOrders = this.getLocal(STORAGE_KEYS.ORDERS) || [];
+    const order = allOrders.find(o => o.id === orderId && this.matchesActiveTenant(o));
     if (order) {
       if (order.status_fase !== newStatus) {
         order.historico = order.historico || [];
@@ -2441,7 +2513,7 @@ class GrafsisStore {
           order.data_entrega = new Date().toISOString();
         }
       }
-      this.saveLocal(STORAGE_KEYS.ORDERS, orders);
+      this.saveLocal(STORAGE_KEYS.ORDERS, allOrders);
       if (this.supabaseClient) {
         this.pushRecord('pedidos', order).catch(err => {
           console.warn('[GRAFSIS] Status atualizado localmente, envio remoto adiado:', err.message || err);
@@ -2452,31 +2524,30 @@ class GrafsisStore {
     return false;
   }
   async deleteOrder(id) {
-    const orders = this.getOrders().filter(o => o.id !== id);
-    this.saveLocal(STORAGE_KEYS.ORDERS, orders);
+    const allOrders = (this.getLocal(STORAGE_KEYS.ORDERS) || []).filter(o => !(String(o.id) === String(id) && this.matchesActiveTenant(o)));
+    this.saveLocal(STORAGE_KEYS.ORDERS, allOrders);
     await this.deleteCloudRecord('pedidos', id);
   }
 
-  // Financeiro
-  getFinance() { return this.getLocal(STORAGE_KEYS.FINANCE); }
+  // Financeiro (isolado por CNPJ / empresa_id)
+  getFinance() { return (this.getLocal(STORAGE_KEYS.FINANCE) || []).filter(e => this.matchesActiveTenant(e)); }
   async saveFinanceEntry(entry) {
-    const entries = this.getFinance();
+    const entries = this.getLocal(STORAGE_KEYS.FINANCE) || [];
+    this.stampTenant(entry);
     let index = -1;
     if (entry.id) {
       index = entries.findIndex(e => String(e.id) === String(entry.id));
     }
 
     if (index >= 0) {
-      // Edição in-place
       const existing = entries[index];
       if (!entry.id || !isValidUUID(entry.id)) {
         entry.id = (existing.id && isValidUUID(existing.id)) ? existing.id : grafsisUUID();
       }
       entry.created_at = existing.created_at || entry.created_at || new Date().toISOString();
       entry.updated_at = new Date().toISOString();
-      entries[index] = { ...existing, ...entry };
+      entries[index] = this.stampTenant({ ...existing, ...entry });
     } else {
-      // Novo lançamento
       if (!entry.id || !isValidUUID(entry.id)) {
         entry.id = grafsisUUID();
       }
@@ -2494,7 +2565,7 @@ class GrafsisStore {
     return savedEntry;
   }
   async deleteFinanceEntry(id) {
-    const entries = this.getFinance().filter(e => e.id !== id);
+    const entries = (this.getLocal(STORAGE_KEYS.FINANCE) || []).filter(e => !(String(e.id) === String(id) && this.matchesActiveTenant(e)));
     this.saveLocal(STORAGE_KEYS.FINANCE, entries);
     await this.deleteCloudRecord('financeiro_lancamentos', id);
   }
@@ -2572,6 +2643,10 @@ class GrafsisStore {
       }
       if (window.app && typeof window.app.updateUserHeader === 'function') {
         window.app.updateUserHeader();
+      }
+      // Recarrega os dados isolados da nova empresa/CNPJ selecionada
+      if (this.supabaseClient && typeof this.syncFromCloud === 'function') {
+        this.syncFromCloud().catch(() => {});
       }
     }
   }

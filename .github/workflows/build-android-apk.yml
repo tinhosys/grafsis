@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.013.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.014.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,16 +54,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.013)
+          name: GRAFSIS Mobile Android (v1.014)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.013** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.014** (Kotlin + Jetpack Compose).
 
-            ### Novidades da v1.013:
-            - **Botão "Esqueci a senha" no Login**: botão estilizado e legível ao lado de "manter conectado".
-            - **Botão Custos + Formulário Parâmetros de Custo 3D**: configuração de Hora Máquina, Perda %, Margem Padrão % e preço/fator por filamento (PLA, PETG, ABS, TPU/PTU, PLA Silk, Resina) sincronizados direto com a base de dados.
-            - **Upload Layout Completo na Calculadora 3D (App & Web)**: suporte a Arquivo, Google Drive, Galeria e Câmera com gravação direta no pedido.
-            - **Controle Estrito 1 CPF = 1 Empresa**: cada CPF só pode estar vinculado a uma única empresa, validado diretamente na base de dados.
+            ### Novidades da v1.014:
+            - **Isolamento Total Multi-Empresa / Multi-CNPJ (App, Web & Banco)**: cada gráfica (CNPJ) enxerga e grava **somente** seus próprios Pedidos, Clientes, Produtos, Fornecedores e Financeiro — os dados nunca se misturam.
+            - **Base Zerada para Novas Empresas**: ao cadastrar uma nova gráfica (CNPJ), ela inicia com **produtos, clientes, vendas e financeiro 100% zerados**.
+            - **Regra no Banco de Dados (Triggers SQL)**: todos os registros operacionais recebem carimbo obrigatório de `empresa_id` e `empresa_cnpj`.
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.013.apk
+            android-app/dist/GRAFSIS-v1.014.apk
           make_latest: true
