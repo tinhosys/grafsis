@@ -50,8 +50,19 @@ object SupabaseRepository {
     private fun cacheKey(base: String): String = "${base}_$activeEmpresaId"
 
     private fun matchesActiveTenant(o: JSONObject): Boolean {
-        val recEmpId = o.optString("empresa_id", "001").ifBlank { "001" }
-        val recCnpj = o.optString("empresa_cnpj", "").replace(Regex("\\D"), "")
+        var recEmpId = o.optString("empresa_id", "").ifBlank { "" }
+        var recCnpj = o.optString("empresa_cnpj", "").replace(Regex("\\D"), "")
+        if (recEmpId.isBlank() && recCnpj.isBlank()) {
+            val obs = o.optString("observacoes", "").trim()
+            if (obs.startsWith("{")) {
+                try {
+                    val meta = JSONObject(obs)
+                    recEmpId = meta.optString("empresa_id", "")
+                    recCnpj = meta.optString("empresa_cnpj", "").replace(Regex("\\D"), "")
+                } catch (_: Exception) {}
+            }
+        }
+        if (recEmpId.isBlank()) recEmpId = "001"
         if (activeEmpresaCnpj.isNotBlank() && recCnpj.isNotBlank()) {
             return recCnpj == activeEmpresaCnpj
         }
@@ -132,6 +143,101 @@ object SupabaseRepository {
             .addHeader("Authorization", "Bearer $currentKey")
             .addHeader("Accept", "application/json")
 
+    private const val SYS_USERS_ID = "00000000-0000-4000-8000-000000000091"
+    private const val SYS_TENANTS_ID = "00000000-0000-4000-8000-000000000092"
+    private const val SYS_3D_ID = "00000000-0000-4000-8000-000000000093"
+
+    private fun isSystemMetaRecord(o: JSONObject): Boolean {
+        val id = o.optString("id", "")
+        if (id == SYS_USERS_ID || id == SYS_TENANTS_ID || id == SYS_3D_ID) return true
+        if (o.optString("status", "") == "__grafsis_system__") return true
+        if (o.optString("nome", "").startsWith("__GRAFSIS_SYS_")) return true
+        return false
+    }
+
+    private fun fetchCloudMetaRaw(metaId: String): String? {
+        return try {
+            val req = baseRequest("clientes?id=eq.$metaId&select=id,observacoes").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    isCloudOnline = true
+                    cloudNotice = "100% Conectado na Nuvem"
+                    val arr = JSONArray(resp.body?.string() ?: "[]")
+                    if (arr.length() > 0) arr.getJSONObject(0).optString("observacoes", "").takeIf { it.isNotBlank() }
+                    else null
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveCloudMetaRaw(metaId: String, label: String, jsonStr: String) {
+        try {
+            val row = JSONObject().apply {
+                put("id", metaId)
+                put("nome", label)
+                put("telefone_whatsapp", "0000000000")
+                put("status", "__grafsis_system__")
+                put("observacoes", jsonStr)
+                put("updated_at", nowIso())
+            }
+            val req = baseRequest("clientes?on_conflict=id")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=minimal")
+                .post(row.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().close()
+        } catch (_: Exception) {}
+    }
+
+    private fun fetchCloudUsersArray(): JSONArray? {
+        // 1. Tenta tabela nativa usuarios
+        try {
+            val req = baseRequest("usuarios?select=*").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    isCloudOnline = true
+                    cloudNotice = "100% Conectado na Nuvem"
+                    return JSONArray(resp.body?.string() ?: "[]")
+                }
+            }
+        } catch (_: Exception) {}
+        // 2. Fallback automático: espelho de sistema na nuvem Supabase (clientes/__GRAFSIS_SYS_USERS__)
+        val raw = fetchCloudMetaRaw(SYS_USERS_ID)
+        if (!raw.isNullOrBlank()) {
+            return try {
+                JSONArray(raw)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
+    }
+
+    private fun fetchCloudTenantsArray(): JSONArray? {
+        // 1. Tenta tabela nativa empresas_tenants
+        try {
+            val req = baseRequest("empresas_tenants?select=*").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    isCloudOnline = true
+                    cloudNotice = "100% Conectado na Nuvem"
+                    return JSONArray(resp.body?.string() ?: "[]")
+                }
+            }
+        } catch (_: Exception) {}
+        // 2. Fallback automático: espelho de sistema na nuvem Supabase (clientes/__GRAFSIS_SYS_TENANTS__)
+        val raw = fetchCloudMetaRaw(SYS_TENANTS_ID)
+        if (!raw.isNullOrBlank()) {
+            return try {
+                JSONArray(raw)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
+    }
+
     private fun saveLocalJson(key: String, value: String) {
         appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             ?.edit()?.putString(key, value)?.apply()
@@ -148,80 +254,73 @@ object SupabaseRepository {
             val pass = password.trim()
 
             try {
-                val req = baseRequest("usuarios?select=*").get().build()
-                client.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        isCloudOnline = true
-                        cloudNotice = "100% Conectado na Nuvem"
-                        val arr = JSONArray(resp.body?.string() ?: "[]")
-                        var matchedObj: JSONObject? = null
-                        val matchedCompanies = mutableSetOf<String>()
-                        for (i in 0 until arr.length()) {
-                            val o = arr.getJSONObject(i)
-                            val uCpf = o.optString("cpf", "").replace(Regex("\\D"), "")
-                            val uLogin = o.optString("login", "").trim()
-                            val matchId = (digits.isNotEmpty() && uCpf == digits) ||
-                                uLogin.equals(input, ignoreCase = true)
-                            if (matchId) {
-                                val emp = o.optString("empresa_id", "001").ifBlank { "001" }
-                                if (uCpf.length == 11) matchedCompanies.add(emp)
-                                if (matchedObj == null) matchedObj = o
-                            }
+                val arr = fetchCloudUsersArray()
+                if (arr != null) {
+                    var matchedObj: JSONObject? = null
+                    val matchedCompanies = mutableSetOf<String>()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val uCpf = o.optString("cpf", "").replace(Regex("\\D"), "")
+                        val uLogin = o.optString("login", "").trim()
+                        val matchId = (digits.isNotEmpty() && uCpf == digits) ||
+                            uLogin.equals(input, ignoreCase = true)
+                        if (matchId) {
+                            val emp = o.optString("empresa_id", "001").ifBlank { "001" }
+                            if (uCpf.length == 11) matchedCompanies.add(emp)
+                            if (matchedObj == null) matchedObj = o
                         }
-                        if (matchedObj != null) {
-                            val o = matchedObj
-                            val uLogin = o.optString("login", "").trim()
-                            val uSenha = o.optString("senha", o.optString("pin", ""))
-                            val ativo = o.optBoolean("ativo", true)
-                            val role = o.optString("role", "VENDAS")
-                            val empId = o.optString("empresa_id", "001").ifBlank { "001" }
-                            if (matchedCompanies.size > 1 && !role.equals("ADMIN", ignoreCase = true)) {
-                                return@withContext Result.failure(
-                                    Exception("Acesso bloqueado: este CPF está vinculado a mais de uma empresa. Cada CPF só pode estar ligado a UMA empresa.")
-                                )
-                            }
-                            if (!ativo) return@withContext Result.failure(Exception("Usuário desativado."))
-                            if (uSenha != pass) return@withContext Result.failure(Exception("Senha incorreta."))
-
-                            // Verifica se a empresa vinculada ao CPF está ativa na base de dados e obtém o CNPJ
-                            var resolvedCnpj = o.optString("empresa_cnpj", "").replace(Regex("\\D"), "")
-                            try {
-                                val empReq = baseRequest("empresas_tenants?id=eq.$empId&select=id,ativo,cnpj,nome_fantasia").get().build()
-                                client.newCall(empReq).execute().use { empResp ->
-                                    if (empResp.isSuccessful) {
-                                        val empArr = JSONArray(empResp.body?.string() ?: "[]")
-                                        if (empArr.length() > 0) {
-                                            val empObj = empArr.getJSONObject(0)
-                                            if (!role.equals("ADMIN", ignoreCase = true) && !empObj.optBoolean("ativo", true)) {
-                                                return@withContext Result.failure(
-                                                    Exception("Acesso negado: a empresa vinculada a este CPF está bloqueada.")
-                                                )
-                                            }
-                                            val cnpjFromDb = empObj.optString("cnpj", "").replace(Regex("\\D"), "")
-                                            if (cnpjFromDb.isNotBlank()) resolvedCnpj = cnpjFromDb
-                                        }
-                                    }
-                                }
-                            } catch (_: Exception) {}
-
-                            setActiveTenant(empId, resolvedCnpj)
-                            return@withContext Result.success(
-                                GrafsisUser(
-                                    id = o.optString("id"),
-                                    operador = o.optString("operador", uLogin),
-                                    nome = o.optString("nome", uLogin),
-                                    cpf = o.optString("cpf"),
-                                    login = uLogin,
-                                    role = role,
-                                    empresaId = empId,
-                                    empresaCnpj = resolvedCnpj
-                                )
+                    }
+                    if (matchedObj != null) {
+                        val o = matchedObj
+                        val uLogin = o.optString("login", "").trim()
+                        val uSenha = o.optString("senha", o.optString("pin", ""))
+                        val ativo = o.optBoolean("ativo", true)
+                        val role = o.optString("role", "VENDAS")
+                        val empId = o.optString("empresa_id", "001").ifBlank { "001" }
+                        if (matchedCompanies.size > 1 && !role.equals("ADMIN", ignoreCase = true)) {
+                            return@withContext Result.failure(
+                                Exception("Acesso bloqueado: este CPF está vinculado a mais de uma empresa. Cada CPF só pode estar ligado a UMA empresa.")
                             )
                         }
-                    } else {
-                        isCloudOnline = false
-                        cloudNotice = if (resp.code == 404) "Modo Local" else "Modo Local (${resp.code})"
+                        if (!ativo) return@withContext Result.failure(Exception("Usuário desativado."))
+                        if (uSenha != pass) return@withContext Result.failure(Exception("Senha incorreta."))
+
+                        // Verifica se a empresa vinculada ao CPF está ativa na base de dados e obtém o CNPJ
+                        var resolvedCnpj = o.optString("empresa_cnpj", "").replace(Regex("\\D"), "")
+                        val tenantsArr = fetchCloudTenantsArray()
+                        if (tenantsArr != null) {
+                            for (tIdx in 0 until tenantsArr.length()) {
+                                val empObj = tenantsArr.getJSONObject(tIdx)
+                                if (empObj.optString("id") == empId) {
+                                    if (!role.equals("ADMIN", ignoreCase = true) && !empObj.optBoolean("ativo", true)) {
+                                        return@withContext Result.failure(
+                                            Exception("Acesso negado: a empresa vinculada a este CPF está bloqueada.")
+                                        )
+                                    }
+                                    val cnpjFromDb = empObj.optString("cnpj", "").replace(Regex("\\D"), "")
+                                    if (cnpjFromDb.isNotBlank()) resolvedCnpj = cnpjFromDb
+                                    break
+                                }
+                            }
+                        }
+
+                        setActiveTenant(empId, resolvedCnpj)
+                        return@withContext Result.success(
+                            GrafsisUser(
+                                id = o.optString("id"),
+                                operador = o.optString("operador", uLogin),
+                                nome = o.optString("nome", uLogin),
+                                cpf = o.optString("cpf"),
+                                login = uLogin,
+                                role = role,
+                                empresaId = empId,
+                                empresaCnpj = resolvedCnpj
+                            )
+                        )
                     }
+                } else {
+                    isCloudOnline = false
+                    cloudNotice = "Modo Local"
                 }
             } catch (_: Exception) {
                 isCloudOnline = false
@@ -266,21 +365,18 @@ object SupabaseRepository {
                 return@withContext Result.failure(Exception("Informe um CPF válido e o e-mail cadastrado."))
             }
 
-            // 1. Tenta cruzar CPF + E-mail na nuvem (Supabase tabela usuarios)
+            // 1. Tenta cruzar CPF + E-mail na nuvem (tabela usuarios + espelho de sistema Supabase)
             try {
-                val req = baseRequest("usuarios?select=*").get().build()
-                client.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val arr = JSONArray(resp.body?.string() ?: "[]")
-                        for (i in 0 until arr.length()) {
-                            val o = arr.getJSONObject(i)
-                            val uCpf = o.optString("cpf", "").replace(Regex("\\D"), "")
-                            val uEmail = o.optString("email", "").trim().lowercase()
-                            if (uCpf == digits && uEmail == cleanEmail) {
-                                val senha = o.optString("senha", o.optString("pin", ""))
-                                val nome = o.optString("nome", o.optString("operador", "Usuário"))
-                                return@withContext Result.success(PasswordRecoveryMatch(nome, uEmail, senha))
-                            }
+                val arr = fetchCloudUsersArray()
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val uCpf = o.optString("cpf", "").replace(Regex("\\D"), "")
+                        val uEmail = o.optString("email", "").trim().lowercase()
+                        if (uCpf == digits && uEmail == cleanEmail) {
+                            val senha = o.optString("senha", o.optString("pin", ""))
+                            val nome = o.optString("nome", o.optString("operador", "Usuário"))
+                            return@withContext Result.success(PasswordRecoveryMatch(nome, uEmail, senha))
                         }
                     }
                 }
@@ -370,12 +466,11 @@ object SupabaseRepository {
     suspend fun fetchActiveCompanyName(empresaId: String): String = withContext(Dispatchers.IO) {
         val emp = empresaId.ifBlank { "001" }
         try {
-            val req = baseRequest("empresas_tenants?id=eq.$emp&select=id,cnpj,nome_fantasia,razao_social").get().build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val arr = JSONArray(resp.body?.string() ?: "[]")
-                    if (arr.length() > 0) {
-                        val o = arr.getJSONObject(0)
+            val arr = fetchCloudTenantsArray()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("id") == emp) {
                         val cnpjDigits = o.optString("cnpj", "").replace(Regex("\\D"), "")
                         setActiveTenant(emp, cnpjDigits)
                         val name = o.optString("nome_fantasia").ifBlank { o.optString("razao_social") }
@@ -405,6 +500,18 @@ object SupabaseRepository {
                 }
             }
         } catch (_: Exception) {}
+        // Fallback no espelho de sistema na nuvem Supabase
+        try {
+            val rawMap = fetchCloudMetaRaw(SYS_3D_ID)
+            if (!rawMap.isNullOrBlank()) {
+                val mapObj = JSONObject(rawMap)
+                val cfgObj = mapObj.optJSONObject(emp)
+                if (cfgObj != null) {
+                    saveLocalJson("pricing_3d_config_$emp", cfgObj.toString())
+                    return@withContext Pricing3D.configFromJson(cfgObj)
+                }
+            }
+        } catch (_: Exception) {}
         val cached = loadLocalJson("pricing_3d_config_$emp")
         if (!cached.isNullOrBlank()) {
             try {
@@ -427,6 +534,12 @@ object SupabaseRepository {
                     .patch(payload.toString().toRequestBody(jsonMediaType))
                     .build()
                 client.newCall(req).execute().close()
+            } catch (_: Exception) {}
+            try {
+                val rawMap = fetchCloudMetaRaw(SYS_3D_ID)
+                val mapObj = if (!rawMap.isNullOrBlank()) JSONObject(rawMap) else JSONObject()
+                mapObj.put(emp, cfgJson)
+                saveCloudMetaRaw(SYS_3D_ID, "__GRAFSIS_SYS_3D_COSTS__", mapObj.toString())
             } catch (_: Exception) {}
             Result.success(config)
         }
@@ -519,6 +632,7 @@ object SupabaseRepository {
         val list = mutableListOf<Client>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
+            if (isSystemMetaRecord(o)) continue
             if (!matchesActiveTenant(o)) continue
             list.add(
                 Client(
@@ -594,8 +708,17 @@ object SupabaseRepository {
                         cloudNotice = "100% Conectado na Nuvem"
                         return@withContext Result.success(parseOrders(body, clientsMap))
                     } else {
-                        isCloudOnline = false
-                        cloudNotice = "Modo Local"
+                        // Fallback para tabela pedidos sem coluna empresa_id (filtra via JSON em observacoes)
+                        val legacyReq = baseRequest("pedidos?select=*&order=created_at.desc&limit=150").get().build()
+                        client.newCall(legacyReq).execute().use { lResp ->
+                            if (lResp.isSuccessful) {
+                                val body = lResp.body?.string() ?: "[]"
+                                saveLocalJson(cacheKey("cache_orders"), body)
+                                isCloudOnline = true
+                                cloudNotice = "100% Conectado na Nuvem"
+                                return@withContext Result.success(parseOrders(body, clientsMap))
+                            }
+                        }
                     }
                 }
             } catch (_: Exception) {

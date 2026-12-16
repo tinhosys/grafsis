@@ -508,7 +508,7 @@ window.app = {
   },
 
   updateVersionDisplay() {
-    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.014').trim();
+    const rawVersion = String(window.GRAFSIS_CONFIG?.VERSION || '1.015').trim();
     const versionTag = rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`;
 
     document.querySelectorAll('.grafsis-version-label').forEach(el => {
@@ -2318,14 +2318,26 @@ window.app = {
      ============================================================================== */
   renderSettings() {
     try {
-      const isMasterAdmin = window.authModule ? (typeof window.authModule.can === 'function' ? window.authModule.can('canManageSettings') : false) : true;
-      const settings = window.store?.getSettings ? window.store.getSettings() : {};
-      const config = window.GRAFSIS_CONFIG ? window.GRAFSIS_CONFIG.getSupabaseConfig() : settings;
       const container = document.getElementById('view-container');
       if (!container) return;
       const currentUser = (window.authModule && typeof window.authModule.getCurrentUser === 'function') 
         ? window.authModule.getCurrentUser() 
-        : { nome: 'Admin', role: 'ADMIN' };
+        : null;
+      const isSystemAdmin = !!(currentUser && String(currentUser.role || '').toUpperCase() === 'ADMIN');
+      if (!isSystemAdmin) {
+        container.innerHTML = `
+          <div class="max-w-lg mx-auto mt-10 bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 p-6 shadow-sm text-center space-y-3">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-2xl">🔒</div>
+            <h2 class="text-lg font-black text-slate-800 dark:text-white">Acesso Restrito ao ADMIN do Sistema</h2>
+            <p class="text-xs text-slate-500">A tela de Configurações e Infraestrutura Cloud (Supabase) só pode ser acessada pelo Administrador Geral do GRAFSIS.</p>
+            <button type="button" onclick="app.navigate('dashboard')" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer">Voltar ao Dashboard</button>
+          </div>
+        `;
+        return;
+      }
+      const isMasterAdmin = true;
+      const settings = window.store?.getSettings ? window.store.getSettings() : {};
+      const config = window.GRAFSIS_CONFIG ? window.GRAFSIS_CONFIG.getSupabaseConfig() : settings;
       
       // Lista de Usuários e Presença
       const allUsers = (window.authModule && typeof window.authModule.getUsers === 'function') ? window.authModule.getUsers() : [];
@@ -2335,7 +2347,6 @@ window.app = {
       const activeTenant = (window.store && typeof window.store.getActiveTenant === 'function') 
         ? window.store.getActiveTenant() 
         : (tenants[0] || {});
-      const isSystemAdmin = (currentUser && currentUser.role === 'ADMIN');
       const allOrders = (window.store && typeof window.store.getOrders === 'function') ? window.store.getOrders() : [];
       const allClients = (window.store && typeof window.store.getClients === 'function') ? window.store.getClients() : [];
       

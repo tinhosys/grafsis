@@ -60,7 +60,7 @@ window.grafsis3D = {
     try {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(cfg));
     } catch (e) {}
-    // Sincronização direta com a base de dados Supabase (por empresa_id)
+    // Sincronização direta com a base de dados Supabase (por empresa_id + espelho de sistema)
     if (window.store && window.store.supabaseClient) {
       const currentUser = window.authModule?.getCurrentUser ? window.authModule.getCurrentUser() : null;
       const empId = (currentUser && currentUser.empresa_id) ? String(currentUser.empresa_id) : '001';
@@ -70,6 +70,13 @@ window.grafsis3D = {
         .eq('id', empId)
         .then(() => {})
         .catch(() => {});
+      if (typeof window.store.pullSystemMeta === 'function' && typeof window.store.pushSystemMeta === 'function') {
+        window.store.pullSystemMeta(window.store.SYS_META_IDS.CONFIG3D).then(allCfg => {
+          const map = (allCfg && typeof allCfg === 'object') ? allCfg : {};
+          map[empId] = cfg;
+          return window.store.pushSystemMeta(window.store.SYS_META_IDS.CONFIG3D, '__GRAFSIS_SYS_3D_COSTS__', map);
+        }).catch(() => {});
+      }
     }
   },
 
@@ -86,6 +93,13 @@ window.grafsis3D = {
       if (data && data.config_3d && typeof data.config_3d === 'object') {
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(data.config_3d));
         return this.getConfig();
+      }
+      if (typeof window.store.pullSystemMeta === 'function') {
+        const allCfg = await window.store.pullSystemMeta(window.store.SYS_META_IDS.CONFIG3D);
+        if (allCfg && allCfg[empId] && typeof allCfg[empId] === 'object') {
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(allCfg[empId]));
+          return this.getConfig();
+        }
       }
     } catch (e) {}
     return this.getConfig();

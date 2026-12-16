@@ -1565,11 +1565,13 @@ class GrafsisStore {
     console.log('[Supabase Sync] Iniciando sincronizacao bidirecional...');
 
     try {
-      // 1. Enviar registros locais em lote para a nuvem ANTES ou EM PARALELO
-      // (Garante que novos produtos/clientes criados neste computador subam para a nuvem imediatamente)
+      // 1. Sincroniza Empresas (CNPJs) e Usuários (CPFs) na nuvem (funciona mesmo sem tabelas nativas)
+      await this.syncTenantsAndUsersMeta();
+
+      // 2. Enviar registros locais em lote para a nuvem
       await this.pushAllLocalRecords();
 
-      // 2. Puxar todos os registros da nuvem sequencialmente (evita sobrecarga no pool de conexões do Supabase nano)
+      // 3. Puxar todos os registros da nuvem sequencialmente
       await this.pullTable('clientes', STORAGE_KEYS.CLIENTS);
       await this.pullTable('produtos', STORAGE_KEYS.PRODUCTS);
       await this.pullTable('pedidos', STORAGE_KEYS.ORDERS);
@@ -1734,35 +1736,30 @@ class GrafsisStore {
         if (!isValidUUID(c.id)) c.id = grafsisUUID();
         return this.pushRecord('clientes', c);
       }));
-      this.saveLocal(STORAGE_KEYS.CLIENTS, clients);
 
       const products = this.getProducts();
       await Promise.allSettled(products.map(p => {
         if (!isValidUUID(p.id)) p.id = grafsisUUID();
         return this.pushRecord('produtos', p);
       }));
-      this.saveLocal(STORAGE_KEYS.PRODUCTS, products);
 
       const suppliers = this.getSuppliers();
       await Promise.allSettled(suppliers.map(s => {
         if (!isValidUUID(s.id)) s.id = grafsisUUID();
         return this.pushRecord('fornecedores', s);
       }));
-      this.saveLocal(STORAGE_KEYS.SUPPLIERS, suppliers);
 
       const orders = this.getOrders();
       await Promise.allSettled(orders.map(o => {
         if (!isValidUUID(o.id)) o.id = grafsisUUID();
         return this.pushRecord('pedidos', o);
       }));
-      this.saveLocal(STORAGE_KEYS.ORDERS, orders);
 
       const finance = this.getFinance();
       await Promise.allSettled(finance.map(f => {
         if (!isValidUUID(f.id)) f.id = grafsisUUID();
         return this.pushRecord('financeiro_lancamentos', f);
       }));
-      this.saveLocal(STORAGE_KEYS.FINANCE, finance);
     } catch (err) {
       console.warn('[Supabase Sync] Erro no push local:', err);
     }
@@ -1839,12 +1836,15 @@ class GrafsisStore {
           });
         }
 
-        // Se for tabela de clientes, desempacota telefones_adicionais caso salvos em fallback JSON em observacoes
+        // Se for tabela de clientes, remove registros internos de sincronização e desempacota metadados JSON
         if (tableName === 'clientes') {
+          data = data.filter(item => !this.isSystemMetaRecord(item));
           data.forEach(item => {
             if (item.observacoes && typeof item.observacoes === 'string' && item.observacoes.trim().startsWith('{')) {
               try {
                 const parsed = JSON.parse(item.observacoes);
+                if (parsed.empresa_id) item.empresa_id = parsed.empresa_id;
+                if (parsed.empresa_cnpj) item.empresa_cnpj = parsed.empresa_cnpj;
                 if (parsed.telefones_adicionais && Array.isArray(parsed.telefones_adicionais)) {
                   item.telefones_adicionais = parsed.telefones_adicionais;
                 }
@@ -2122,6 +2122,92 @@ class GrafsisStore {
     }
   }
 
+  // ==================== SINCRONIZAÇÃO CLOUD DE SISTEMA (USERS / TENANTS / 3D) ====================
+  get SYS_META_IDS() {
+    return {
+      USERS: '00000000-0000-4000-8000-000000000091',
+      TENANTS: '00000000-0000-4000-8000-000000000092',
+      CONFIG3D: '00000000-0000-4000-8000-000000000093'
+    };
+  }
+
+  isSystemMetaRecord(rec) {
+    if (!rec) return false;
+    const id = String(rec.id || '');
+    if (
+      id === '00000000-0000-4000-8000-000000000091' ||
+      id === '00000000-0000-4000-8000-000000000092' ||
+      id === '00000000-0000-4000-8000-000000000093'
+    ) return true;
+    if (rec.status === '__grafsis_system__') return true;
+    if (typeof rec.nome === 'string' && rec.nome.startsWith('__GRAFSIS_SYS_')) return true;
+    return false;
+  }
+
+  async pullSystemMeta(metaId) {
+    if (!this.supabaseClient) return null;
+    try {
+      const { data, error } = await this.runWithTimeout(
+        this.supabaseClient.from('clientes').select('id,observacoes').eq('id', metaId).maybeSingle(),
+        10000
+      );
+      if (!error && data && data.observacoes) {
+        return JSON.parse(data.observacoes);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  async pushSystemMeta(metaId, label, payloadObj) {
+    if (!this.supabaseClient) return;
+    try {
+      const row = {
+        id: metaId,
+        nome: label,
+        telefone_whatsapp: '0000000000',
+        status: '__grafsis_system__',
+        observacoes: JSON.stringify(payloadObj),
+        updated_at: new Date().toISOString()
+      };
+      await this.runWithTimeout(this.supabaseClient.from('clientes').upsert(row), 12000);
+    } catch (e) {
+      console.warn('[Supabase Meta Sync] Falha ao gravar', label, e?.message || e);
+    }
+  }
+
+  async syncTenantsAndUsersMeta() {
+    if (!this.supabaseClient) return;
+    try {
+      // 1. Empresas (CNPJs)
+      const remoteTenants = await this.pullSystemMeta(this.SYS_META_IDS.TENANTS);
+      const localTenants = this.getTenants();
+      const tMap = new Map();
+      (Array.isArray(remoteTenants) ? remoteTenants : []).forEach(t => { if (t && t.id) tMap.set(String(t.id), t); });
+      (Array.isArray(localTenants) ? localTenants : []).forEach(t => { if (t && t.id) tMap.set(String(t.id), { ...(tMap.get(String(t.id)) || {}), ...t }); });
+      const mergedTenants = Array.from(tMap.values());
+      if (mergedTenants.length > 0) {
+        this.saveLocal(STORAGE_KEYS.TENANTS, mergedTenants);
+        await this.pushSystemMeta(this.SYS_META_IDS.TENANTS, '__GRAFSIS_SYS_TENANTS__', mergedTenants);
+      }
+
+      // 2. Usuários (CPFs)
+      if (window.authModule && typeof window.authModule.getUsers === 'function') {
+        const remoteUsers = await this.pullSystemMeta(this.SYS_META_IDS.USERS);
+        const localUsers = window.authModule.getUsers();
+        const uMap = new Map();
+        (Array.isArray(remoteUsers) ? remoteUsers : []).forEach(u => { if (u && u.id) uMap.set(String(u.id), u); });
+        (Array.isArray(localUsers) ? localUsers : []).forEach(u => { if (u && u.id) uMap.set(String(u.id), { ...(uMap.get(String(u.id)) || {}), ...u }); });
+        const mergedUsers = Array.from(uMap.values());
+        if (mergedUsers.length > 0) {
+          localStorage.setItem('grafsis_users', JSON.stringify(mergedUsers));
+          await this.pushSystemMeta(this.SYS_META_IDS.USERS, '__GRAFSIS_SYS_USERS__', mergedUsers);
+        }
+      }
+    } catch (e) {
+      console.warn('[Supabase Meta Sync] Aviso:', e?.message || e);
+    }
+  }
+
   // ==================== ISOLAMENTO MULTI-EMPRESA / MULTI-CNPJ (v1.014) ====================
   getActiveTenantContext() {
     const tenant = this.getActiveTenant();
@@ -2151,7 +2237,7 @@ class GrafsisStore {
 
   // Clientes (isolados por CNPJ / empresa_id)
   getClients() {
-    const list = (this.getLocal(STORAGE_KEYS.CLIENTS) || []).filter(c => this.matchesActiveTenant(c));
+    const list = (this.getLocal(STORAGE_KEYS.CLIENTS) || []).filter(c => !this.isSystemMetaRecord(c) && this.matchesActiveTenant(c));
     const seen = new Set();
     const deduped = [];
     for (const c of list) {
@@ -2645,8 +2731,8 @@ class GrafsisStore {
         window.app.updateUserHeader();
       }
       // Recarrega os dados isolados da nova empresa/CNPJ selecionada
-      if (this.supabaseClient && typeof this.syncFromCloud === 'function') {
-        this.syncFromCloud().catch(() => {});
+      if (this.supabaseClient && typeof this.syncAllWithCloud === 'function') {
+        this.syncAllWithCloud().catch(() => {});
       }
     }
   }
@@ -2681,8 +2767,9 @@ class GrafsisStore {
     }
     this.saveLocal(STORAGE_KEYS.TENANTS, tenants);
 
-    // Se conectado ao Supabase, sincroniza com empresas_tenants
+    // Se conectado ao Supabase, sincroniza com empresas_tenants e no registro de sistema na nuvem
     if (this.supabaseClient) {
+      this.pushSystemMeta(this.SYS_META_IDS.TENANTS, '__GRAFSIS_SYS_TENANTS__', tenants).catch(() => {});
       try {
         await this.supabaseClient.from('empresas_tenants').upsert(tenant);
       } catch (err) {

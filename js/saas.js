@@ -99,13 +99,13 @@ window.saasModule = {
 
     container.innerHTML = `
       <div class="space-y-6">
-        <!-- Cabeçalho do Ambiente Multi-CNPJ -->
+        <!-- Cabeçalho do Ambiente Multi-CNPJ (ADMIN) ou Minha Empresa (PROPRIETARIO) -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex items-center gap-3">
             <img src="assets/grafsis-logo.png" alt="GRAFSIS" class="w-12 h-12 rounded-2xl border border-slate-200 bg-white p-1 shadow-xs object-contain">
             <div>
-              <h1 class="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">Empresas Clientes (CNPJ) &amp; Planos</h1>
-              <p class="text-xs sm:text-sm text-slate-500">Chave primária por CNPJ &bull; N usuários por CPF &bull; Liberação de acesso na mesma base de dados</p>
+              <h1 class="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">${isSystemAdmin ? 'Empresas Clientes (CNPJ) &amp; Planos' : 'Minha Empresa (CNPJ) &amp; Usuários'}</h1>
+              <p class="text-xs sm:text-sm text-slate-500">${isSystemAdmin ? 'Chave primária por CNPJ &bull; N usuários por CPF &bull; Liberação de acesso na mesma base de dados' : 'Dados exclusivos da sua empresa e gerenciamento dos usuários vinculados ao seu CNPJ'}</p>
             </div>
           </div>
           ${isSystemAdmin ? `
@@ -115,7 +115,8 @@ window.saasModule = {
           ` : ''}
         </div>
 
-        <!-- Cards de Planos Comerciais Oficiais -->
+        ${isSystemAdmin ? `
+        <!-- Cards de Planos Comerciais Oficiais (exclusivo ADMIN) -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           ${Object.values(this.PLANS).map(pl => `
             <div class="bg-white dark:bg-[#0c1527] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex items-center justify-between">
@@ -128,13 +129,14 @@ window.saasModule = {
             </div>
           `).join('')}
         </div>
+        ` : ''}
 
         <!-- Grade Principal: Lista de CNPJs à esquerda + Usuários do CNPJ selecionado à direita -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <!-- Coluna Esquerda: Empresas Cadastradas por CNPJ -->
           <div class="lg:col-span-5 bg-white dark:bg-[#0c1527] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
             <div class="px-4 py-3 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h2 class="text-xs font-black uppercase text-slate-700 dark:text-slate-200">Empresas Cadastradas (${companies.length})</h2>
+              <h2 class="text-xs font-black uppercase text-slate-700 dark:text-slate-200">${isSystemAdmin ? `Empresas Cadastradas (${companies.length})` : 'Dados da Minha Empresa'}</h2>
               <span class="text-[10px] font-bold text-slate-400">PK = CNPJ</span>
             </div>
             <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[520px] overflow-y-auto">

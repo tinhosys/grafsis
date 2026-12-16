@@ -41,13 +41,13 @@ const ROLE_PERMISSIONS = {
     name: 'Master (Proprietário)',
     level: 5,
     badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-    tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance', 'owner', 'saas', 'settings'],
+    tabs: ['dashboard', 'production', 'sales', 'products', 'clients', 'suppliers', 'finance', 'owner', 'saas'],
     canCreateOrders: true,
     canViewCosts: true,
     canEditPrices: true,
     canViewFinance: true,
     canManageSuppliers: true,
-    canManageSettings: true,
+    canManageSettings: false,
     canManageUsers: true,
     canBlockUsers: true,
     canDeleteRecords: true,
@@ -318,6 +318,9 @@ class GrafsisAuth {
 
   saveUsersLocal(users) {
     localStorage.setItem(this.STORAGE_USERS_KEY, JSON.stringify(users));
+    if (window.store && window.store.supabaseClient && typeof window.store.pushSystemMeta === 'function') {
+      window.store.pushSystemMeta(window.store.SYS_META_IDS.USERS, '__GRAFSIS_SYS_USERS__', users).catch(() => {});
+    }
   }
 
   isAuthenticated() {

@@ -125,15 +125,17 @@ fun LoginScreen(
 
                     Spacer(Modifier.height(6.dp))
 
-                    // Switch "manter conectado" à esquerda + "Esqueci a senha" à direita
+                    // Switch "manter conectado" à esquerda + Botão "Esqueci a senha" inteiro à direita
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { keepConnected = !keepConnected }
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { keepConnected = !keepConnected }
                         ) {
                             Switch(
                                 checked = keepConnected,
@@ -144,13 +146,14 @@ fun LoginScreen(
                                     uncheckedThumbColor = Color.White,
                                     uncheckedTrackColor = Color(0xFFCBD5E1)
                                 ),
-                                modifier = Modifier.scale(0.78f)
+                                modifier = Modifier.scale(0.72f)
                             )
                             Text(
                                 text = "manter conectado",
                                 color = Color(0xFF334155),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
                             )
                         }
 
@@ -167,8 +170,8 @@ fun LoginScreen(
                                 containerColor = Color(0xFF0284C7),
                                 contentColor = Color.White
                             ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(32.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp)
                         ) {
                             Text(
                                 text = "Esqueci a senha",
@@ -317,7 +320,7 @@ fun LoginScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Text(
-                    text = "versão 1.014",
+                    text = "versão 1.015",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold

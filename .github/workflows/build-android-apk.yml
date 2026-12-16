@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.014.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.015.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,15 +54,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.014)
+          name: GRAFSIS Mobile Android (v1.015)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.014** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.015** (Kotlin + Jetpack Compose).
 
-            ### Novidades da v1.014:
-            - **Isolamento Total Multi-Empresa / Multi-CNPJ (App, Web & Banco)**: cada gráfica (CNPJ) enxerga e grava **somente** seus próprios Pedidos, Clientes, Produtos, Fornecedores e Financeiro — os dados nunca se misturam.
-            - **Base Zerada para Novas Empresas**: ao cadastrar uma nova gráfica (CNPJ), ela inicia com **produtos, clientes, vendas e financeiro 100% zerados**.
-            - **Regra no Banco de Dados (Triggers SQL)**: todos os registros operacionais recebem carimbo obrigatório de `empresa_id` e `empresa_cnpj`.
+            ### Novidades da v1.015:
+            - **Sincronização Real-Time Web ↔ App no Supabase (Usuários, Empresas & Custos 3D)**: corrigido o erro `PGRST205` quando `usuarios` / `empresas_tenants` ainda não existem como tabelas separadas — agora Login, Recuperar Senha (CPF + E-mail) e Nome da Empresa sincronizam instantaneamente entre Web e App!
+            - **Botão "Esqueci a senha" corrigido sem cortes** na tela de Login do App.
+            - **Web — Minha Empresa (somente dados da própria empresa)** para Proprietário e **Configurações exclusivo do ADMIN do sistema**.
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.014.apk
+            android-app/dist/GRAFSIS-v1.015.apk
           make_latest: true
