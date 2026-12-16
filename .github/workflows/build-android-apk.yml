@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-Mobile.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.015.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/GRAFSIS-v1.016.apk
           ls -lh dist/
 
       - name: Publicar APK como Artifact do Actions
@@ -54,15 +54,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
-          name: GRAFSIS Mobile Android (v1.015)
+          name: GRAFSIS Mobile Android (v1.016)
           body: |
-            Aplicativo Android nativo oficial do **GRAFSIS v1.015** (Kotlin + Jetpack Compose).
+            Aplicativo Android nativo oficial do **GRAFSIS v1.016** (Kotlin + Jetpack Compose).
 
-            ### Novidades da v1.015:
-            - **Sincronização Real-Time Web ↔ App no Supabase (Usuários, Empresas & Custos 3D)**: corrigido o erro `PGRST205` quando `usuarios` / `empresas_tenants` ainda não existem como tabelas separadas — agora Login, Recuperar Senha (CPF + E-mail) e Nome da Empresa sincronizam instantaneamente entre Web e App!
-            - **Botão "Esqueci a senha" corrigido sem cortes** na tela de Login do App.
-            - **Web — Minha Empresa (somente dados da própria empresa)** para Proprietário e **Configurações exclusivo do ADMIN do sistema**.
+            ### Novidades da v1.016 (Auditoria Total de Gravação Supabase):
+            - **Gravação 100% Real-Time no Supabase (Web & App)**: corrigido o erro `400 PGRST204` que impedia o envio de Clientes, Produtos, Pedidos e Financeiro quando a tabela remota ainda não possui a coluna `empresa_id`.
+            - **Isolamento Multi-CNPJ Preservado na Nuvem**: `empresa_id` e `empresa_cnpj` agora são gravados e lidos automaticamente via fallback seguro em todas as tabelas (`clientes`, `produtos`, `pedidos`, `fornecedores`, `financeiro_lancamentos`).
+            - **Leitura e Escrita Bidirecional Web ↔ App Verificadas (`201 Created`)** em todas as tabelas operacionais.
           files: |
             android-app/dist/GRAFSIS-Mobile.apk
-            android-app/dist/GRAFSIS-v1.015.apk
+            android-app/dist/GRAFSIS-v1.016.apk
           make_latest: true

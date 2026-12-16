@@ -62,6 +62,16 @@ object SupabaseRepository {
                 } catch (_: Exception) {}
             }
         }
+        if (recEmpId.isBlank() && recCnpj.isBlank()) {
+            val desc = o.optString("descricao", "").trim()
+            if (desc.startsWith("[EMP:")) {
+                val m = Regex("^\\[EMP:([^|\\]]+)\\|?([^\\]]*)\\]").find(desc)
+                if (m != null) {
+                    recEmpId = m.groupValues[1].trim()
+                    recCnpj = m.groupValues[2].replace(Regex("\\D"), "")
+                }
+            }
+        }
         if (recEmpId.isBlank()) recEmpId = "001"
         if (activeEmpresaCnpj.isNotBlank() && recCnpj.isNotBlank()) {
             return recCnpj == activeEmpresaCnpj
@@ -436,7 +446,7 @@ object SupabaseRepository {
     suspend fun fetchClients(): Result<List<Client>> = withContext(Dispatchers.IO) {
         val empId = activeEmpresaId
         try {
-            val req = baseRequest("clientes?empresa_id=eq.$empId&select=id,nome,apelido,cpf_cnpj,telefone_whatsapp,cidade,empresa_id,empresa_cnpj&order=nome.asc").get().build()
+            val req = baseRequest("clientes?empresa_id=eq.$empId&select=id,nome,apelido,cpf_cnpj,telefone_whatsapp,cidade,observacoes,status,empresa_id,empresa_cnpj&order=nome.asc").get().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val body = resp.body?.string() ?: "[]"
@@ -444,13 +454,14 @@ object SupabaseRepository {
                     isCloudOnline = true
                     cloudNotice = "100% Conectado na Nuvem"
                     return@withContext Result.success(parseClients(body, empId))
-                } else if (empId == "001") {
-                    // Fallback para banco legado sem coluna empresa_id apenas na empresa matriz 001
-                    val legacyReq = baseRequest("clientes?select=id,nome,apelido,cpf_cnpj,telefone_whatsapp,cidade&order=nome.asc").get().build()
+                } else {
+                    val legacyReq = baseRequest("clientes?select=id,nome,apelido,cpf_cnpj,telefone_whatsapp,cidade,observacoes,status&order=nome.asc").get().build()
                     client.newCall(legacyReq).execute().use { lResp ->
                         if (lResp.isSuccessful) {
                             val body = lResp.body?.string() ?: "[]"
                             saveLocalJson(cacheKey("cache_clients"), body)
+                            isCloudOnline = true
+                            cloudNotice = "100% Conectado na Nuvem"
                             return@withContext Result.success(parseClients(body, empId))
                         }
                     }
@@ -459,7 +470,6 @@ object SupabaseRepository {
         } catch (_: Exception) {}
         val cached = loadLocalJson(cacheKey("cache_clients"))
         if (!cached.isNullOrBlank()) return@withContext Result.success(parseClients(cached, empId))
-        // Empresa nova inicia zerada (sem dados de demonstração de outra gráfica)
         Result.success(if (empId == "001") defaultClients else emptyList())
     }
 
@@ -558,6 +568,11 @@ object SupabaseRepository {
             telefoneWhatsapp = telefoneWhatsapp.trim(),
             cidade = cidade.trim()
         )
+        val obsMeta = JSONObject().apply {
+            put("empresa_id", activeEmpresaId)
+            if (activeEmpresaCnpj.isNotBlank()) put("empresa_cnpj", activeEmpresaCnpj)
+            put("obs", "")
+        }.toString()
         val payload = JSONObject().apply {
             put("id", id)
             put("empresa_id", activeEmpresaId)
@@ -566,13 +581,34 @@ object SupabaseRepository {
             put("telefone_whatsapp", cli.telefoneWhatsapp.ifBlank { "(00) 00000-0000" })
             if (cli.cpfCnpj.isNotBlank()) put("cpf_cnpj", cli.cpfCnpj)
             if (cli.cidade.isNotBlank()) put("cidade", cli.cidade)
+            put("observacoes", obsMeta)
         }
         try {
-            val req = baseRequest("clientes")
-                .addHeader("Prefer", "return=representation")
+            val req = baseRequest("clientes?on_conflict=id")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
-            client.newCall(req).execute().close()
+            val ok = client.newCall(req).execute().use { it.isSuccessful }
+            if (!ok) {
+                val legacyPayload = JSONObject().apply {
+                    put("id", id)
+                    put("nome", cli.nome)
+                    put("telefone_whatsapp", cli.telefoneWhatsapp.ifBlank { "(00) 00000-0000" })
+                    if (cli.cpfCnpj.isNotBlank()) put("cpf_cnpj", cli.cpfCnpj)
+                    if (cli.cidade.isNotBlank()) put("cidade", cli.cidade)
+                    put("observacoes", obsMeta)
+                }
+                val fallbackReq = baseRequest("clientes?on_conflict=id")
+                    .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                    .post(legacyPayload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(fallbackReq).execute().use { r ->
+                    if (r.isSuccessful) {
+                        isCloudOnline = true
+                        cloudNotice = "100% Conectado na Nuvem"
+                    }
+                }
+            }
         } catch (_: Exception) {}
 
         val existing = try { JSONArray(loadLocalJson(cacheKey("cache_clients")) ?: "[]") } catch (_: Exception) { JSONArray() }
@@ -602,6 +638,7 @@ object SupabaseRepository {
             precoBase = precoBase,
             unidadeMedida = unidade
         )
+        val empTag = "[EMP:$activeEmpresaId|$activeEmpresaCnpj] "
         val payload = JSONObject().apply {
             put("id", id)
             put("empresa_id", activeEmpresaId)
@@ -611,13 +648,35 @@ object SupabaseRepository {
             put("tipo_cobranca", prod.tipoCobranca)
             put("preco_base", prod.precoBase)
             put("unidade_medida", prod.unidadeMedida)
+            put("descricao", empTag)
         }
         try {
-            val req = baseRequest("produtos")
-                .addHeader("Prefer", "return=representation")
+            val req = baseRequest("produtos?on_conflict=id")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
-            client.newCall(req).execute().close()
+            val ok = client.newCall(req).execute().use { it.isSuccessful }
+            if (!ok) {
+                val legacyPayload = JSONObject().apply {
+                    put("id", id)
+                    put("nome", prod.nome)
+                    put("categoria", prod.categoria)
+                    put("tipo_cobranca", prod.tipoCobranca)
+                    put("preco_base", prod.precoBase)
+                    put("unidade_medida", prod.unidadeMedida)
+                    put("descricao", empTag)
+                }
+                val fallbackReq = baseRequest("produtos?on_conflict=id")
+                    .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                    .post(legacyPayload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(fallbackReq).execute().use { r ->
+                    if (r.isSuccessful) {
+                        isCloudOnline = true
+                        cloudNotice = "100% Conectado na Nuvem"
+                    }
+                }
+            }
         } catch (_: Exception) {}
 
         val existing = try { JSONArray(loadLocalJson(cacheKey("cache_products")) ?: "[]") } catch (_: Exception) { JSONArray() }
@@ -651,14 +710,14 @@ object SupabaseRepository {
     suspend fun fetchProducts(): Result<List<Product>> = withContext(Dispatchers.IO) {
         val empId = activeEmpresaId
         try {
-            val req = baseRequest("produtos?empresa_id=eq.$empId&select=id,nome,categoria,tipo_cobranca,preco_base,unidade_medida,empresa_id,empresa_cnpj&order=nome.asc").get().build()
+            val req = baseRequest("produtos?empresa_id=eq.$empId&select=id,nome,categoria,tipo_cobranca,preco_base,unidade_medida,descricao,empresa_id,empresa_cnpj&order=nome.asc").get().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val body = resp.body?.string() ?: "[]"
                     saveLocalJson(cacheKey("cache_products"), body)
                     return@withContext Result.success(parseProducts(body, empId))
-                } else if (empId == "001") {
-                    val legacyReq = baseRequest("produtos?select=id,nome,categoria,tipo_cobranca,preco_base,unidade_medida&order=nome.asc").get().build()
+                } else {
+                    val legacyReq = baseRequest("produtos?select=id,nome,categoria,tipo_cobranca,preco_base,unidade_medida,descricao&order=nome.asc").get().build()
                     client.newCall(legacyReq).execute().use { lResp ->
                         if (lResp.isSuccessful) {
                             val body = lResp.body?.string() ?: "[]"
@@ -671,7 +730,6 @@ object SupabaseRepository {
         } catch (_: Exception) {}
         val cached = loadLocalJson(cacheKey("cache_products"))
         if (!cached.isNullOrBlank()) return@withContext Result.success(parseProducts(cached, empId))
-        // Empresa nova inicia com catálogo zerado
         Result.success(if (empId == "001") defaultProducts else emptyList())
     }
 
@@ -734,8 +792,26 @@ object SupabaseRepository {
         val arr = JSONArray(raw)
         val list = mutableListOf<Order>()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            if (!matchesActiveTenant(o)) continue
+            val rawObj = arr.getJSONObject(i)
+            if (!matchesActiveTenant(rawObj)) continue
+            // Desempacota metadados JSON salvos em observacoes (compatibilidade total Web <-> App)
+            val o = JSONObject(rawObj.toString())
+            val obsRaw = o.optString("observacoes", "").trim()
+            if (obsRaw.startsWith("{")) {
+                try {
+                    val meta = JSONObject(obsRaw)
+                    if (meta.has("numero") && o.optString("numero").isBlank()) o.put("numero", meta.optString("numero"))
+                    if (meta.has("vendedor") && o.optString("vendedor").isBlank()) o.put("vendedor", meta.optString("vendedor"))
+                    if (meta.has("empresa_id")) o.put("empresa_id", meta.optString("empresa_id"))
+                    if (meta.has("valor_entrada")) o.put("valor_entrada", meta.optDouble("valor_entrada", 0.0))
+                    if (meta.has("valor_recebido")) o.put("valor_recebido", meta.optDouble("valor_recebido", 0.0))
+                    if (meta.has("itens") && o.optJSONArray("itens") == null) o.put("itens", meta.optJSONArray("itens"))
+                    if (meta.has("historico") && o.optJSONArray("historico") == null) o.put("historico", meta.optJSONArray("historico"))
+                    if (meta.has("anexos_repo") && o.optJSONArray("anexos_repo") == null) o.put("anexos_repo", meta.optJSONArray("anexos_repo"))
+                    else if (meta.has("repositorio_arquivos") && o.optJSONArray("anexos_repo") == null) o.put("anexos_repo", meta.optJSONArray("repositorio_arquivos"))
+                    if (meta.has("obs")) o.put("observacoes", meta.optString("obs", ""))
+                } catch (_: Exception) {}
+            }
             val cid = o.optString("cliente_id", "")
             val cliObj = clientsMap[cid]
             val cName = cliObj?.nome ?: o.optString("cliente_nome", "").ifBlank { "Cliente Balcão" }
@@ -931,6 +1007,71 @@ object SupabaseRepository {
         }
     }
 
+    private fun orderToLegacyCloudJson(order: Order): JSONObject {
+        val full = orderToJson(order, includeLocalFields = true)
+        val meta = JSONObject().apply {
+            put("numero", order.numero)
+            put("empresa_id", order.empresaId.ifBlank { activeEmpresaId })
+            if (activeEmpresaCnpj.isNotBlank()) put("empresa_cnpj", activeEmpresaCnpj)
+            put("vendedor", order.vendedor)
+            put("tipo_operacao", order.tipoOperacao)
+            put("valor_entrada", order.valorEntrada)
+            put("valor_recebido", order.valorRecebido)
+            put("itens", full.optJSONArray("itens") ?: JSONArray())
+            put("historico", full.optJSONArray("historico") ?: JSONArray())
+            put("anexos_repo", full.optJSONArray("anexos_repo") ?: JSONArray())
+            put("repositorio_arquivos", full.optJSONArray("anexos_repo") ?: JSONArray())
+            put("obs", order.observacoes)
+        }
+        return JSONObject().apply {
+            put("id", order.id)
+            if (order.clienteId.isNotBlank() && !order.clienteId.startsWith("c-")) {
+                put("cliente_id", order.clienteId)
+            }
+            put("tipo", order.tipoOperacao)
+            put("status_fase", order.statusFase)
+            put("valor_total", order.valorTotal)
+            put("desconto", order.desconto)
+            put("valor_final", order.valorFinal)
+            put("forma_pagamento", order.formaPagamento)
+            put("status_pagamento", order.statusPagamento)
+            if (order.previsaoEntrega.isNotBlank()) put("previsao_entrega", order.previsaoEntrega)
+            put("observacoes", meta.toString())
+            val primaryArt = order.anexos.firstOrNull()?.dataOrUrl.orEmpty()
+            if (primaryArt.isNotBlank()) put("foto_arte_url", primaryArt)
+            put("created_at", order.createdAt.ifBlank { nowIso() })
+            put("updated_at", nowIso())
+        }
+    }
+
+    private fun pushOrderToCloud(order: Order) {
+        try {
+            val req = baseRequest("pedidos?on_conflict=id")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                .post(orderToJson(order, includeLocalFields = false).toString().toRequestBody(jsonMediaType))
+                .build()
+            val ok = client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    isCloudOnline = true
+                    cloudNotice = "100% Conectado na Nuvem"
+                    true
+                } else false
+            }
+            if (!ok) {
+                val fallbackReq = baseRequest("pedidos?on_conflict=id")
+                    .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                    .post(orderToLegacyCloudJson(order).toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(fallbackReq).execute().use { r ->
+                    if (r.isSuccessful) {
+                        isCloudOnline = true
+                        cloudNotice = "100% Conectado na Nuvem"
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun upsertLocalOrder(order: Order) {
         val existing = try {
             JSONArray(loadLocalJson(cacheKey("cache_orders")) ?: "[]")
@@ -999,18 +1140,7 @@ object SupabaseRepository {
             pinAutorizacao = pin
         )
 
-        try {
-            val req = baseRequest("pedidos")
-                .addHeader("Prefer", "return=representation")
-                .post(orderToJson(order, includeLocalFields = false).toString().toRequestBody(jsonMediaType))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    isCloudOnline = true
-                    cloudNotice = "100% Conectado na Nuvem"
-                }
-            }
-        } catch (_: Exception) {}
+        pushOrderToCloud(order)
 
         upsertLocalOrder(order)
 
@@ -1030,17 +1160,7 @@ object SupabaseRepository {
     }
 
     suspend fun saveUpdatedOrder(order: Order): Result<Order> = withContext(Dispatchers.IO) {
-        try {
-            val req = baseRequest("pedidos?id=eq.${order.id}")
-                .patch(orderToJson(order, includeLocalFields = false).toString().toRequestBody(jsonMediaType))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    isCloudOnline = true
-                    cloudNotice = "100% Conectado na Nuvem"
-                }
-            }
-        } catch (_: Exception) {}
+        pushOrderToCloud(order)
         upsertLocalOrder(order)
         Result.success(order)
     }
@@ -1122,7 +1242,7 @@ object SupabaseRepository {
                     val body = resp.body?.string() ?: "[]"
                     saveLocalJson(cacheKey("cache_finance"), body)
                     return@withContext Result.success(parseFinance(body))
-                } else if (empId == "001") {
+                } else {
                     val legacyReq = baseRequest("financeiro_lancamentos?select=*&order=data_vencimento.desc&limit=150").get().build()
                     client.newCall(legacyReq).execute().use { lResp ->
                         if (lResp.isSuccessful) {
@@ -1145,13 +1265,26 @@ object SupabaseRepository {
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             if (!matchesActiveTenant(o)) continue
+            var paidVal = o.optDouble("valor_pago", Double.NaN)
+            if (paidVal.isNaN()) {
+                val obsRaw = o.optString("observacoes", "").trim()
+                if (obsRaw.startsWith("{")) {
+                    try {
+                        val meta = JSONObject(obsRaw)
+                        if (meta.has("valor_pago")) paidVal = meta.optDouble("valor_pago", 0.0)
+                    } catch (_: Exception) {}
+                }
+            }
+            if (paidVal.isNaN()) {
+                paidVal = if (o.optString("status") == "pago") o.optDouble("valor", 0.0) else 0.0
+            }
             list.add(
                 FinanceEntry(
                     id = o.optString("id"),
                     tipo = o.optString("tipo", "receber"),
                     descricao = o.optString("descricao", "Lançamento"),
                     valor = o.optDouble("valor", 0.0),
-                    valorPago = o.optDouble("valor_pago", if (o.optString("status") == "pago") o.optDouble("valor", 0.0) else 0.0),
+                    valorPago = paidVal,
                     dataVencimento = o.optString("data_vencimento", ""),
                     status = o.optString("status", "pendente"),
                     formaPagamento = o.optString("forma_pagamento", ""),
@@ -1182,6 +1315,12 @@ object SupabaseRepository {
             formaPagamento = formaPagamento,
             pedidoId = pedidoId
         )
+        val finObs = JSONObject().apply {
+            put("empresa_id", activeEmpresaId)
+            if (activeEmpresaCnpj.isNotBlank()) put("empresa_cnpj", activeEmpresaCnpj)
+            put("valor_pago", if (status == "pago") valor else 0.0)
+            put("obs", "")
+        }.toString()
         val payload = JSONObject().apply {
             put("id", id)
             put("empresa_id", activeEmpresaId)
@@ -1193,13 +1332,32 @@ object SupabaseRepository {
             put("status", status)
             if (formaPagamento.isNotBlank()) put("forma_pagamento", formaPagamento)
             if (pedidoId.isNotBlank()) put("pedido_id", pedidoId)
+            put("observacoes", finObs)
         }
         try {
-            val req = baseRequest("financeiro_lancamentos")
-                .addHeader("Prefer", "return=representation")
+            val req = baseRequest("financeiro_lancamentos?on_conflict=id")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
-            client.newCall(req).execute().close()
+            val ok = client.newCall(req).execute().use { it.isSuccessful }
+            if (!ok) {
+                val legacyPayload = JSONObject().apply {
+                    put("id", id)
+                    put("tipo", tipo)
+                    put("descricao", descricao)
+                    put("valor", valor)
+                    put("data_vencimento", dataVencimento)
+                    put("status", status)
+                    if (formaPagamento.isNotBlank()) put("forma_pagamento", formaPagamento)
+                    if (pedidoId.isNotBlank()) put("pedido_id", pedidoId)
+                    put("observacoes", finObs)
+                }
+                val fallbackReq = baseRequest("financeiro_lancamentos?on_conflict=id")
+                    .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                    .post(legacyPayload.toString().toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(fallbackReq).execute().close()
+            }
         } catch (_: Exception) {}
 
         val existing = try { JSONArray(loadLocalJson(cacheKey("cache_finance")) ?: "[]") } catch (_: Exception) { JSONArray() }

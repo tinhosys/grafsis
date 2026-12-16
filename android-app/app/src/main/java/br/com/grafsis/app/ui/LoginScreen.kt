@@ -320,7 +320,7 @@ fun LoginScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Text(
-                    text = "versão 1.015",
+                    text = "versão 1.016",
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold

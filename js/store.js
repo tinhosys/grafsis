@@ -1788,15 +1788,11 @@ class GrafsisStore {
       }
       let { data, error } = await this.runWithTimeout(query, 15000);
       if (error && isTenantScoped && String(error.message || '').toLowerCase().includes('empresa_id')) {
-        // Fallback de compatibilidade se a coluna empresa_id ainda não foi criada na tabela remota
-        if (ctx.empresa_id === '001') {
-          const legacyRes = await this.runWithTimeout(this.supabaseClient.from(tableName).select('*'), 15000);
-          data = legacyRes.data;
-          error = legacyRes.error;
-        } else {
-          data = [];
-          error = null;
-        }
+        // Fallback de compatibilidade: tabela remota ainda não possui coluna empresa_id;
+        // busca os registros e filtra rigorosamente via empresa_id/CNPJ embutido em observacoes/descricao
+        const legacyRes = await this.runWithTimeout(this.supabaseClient.from(tableName).select('*'), 15000);
+        data = legacyRes.data;
+        error = legacyRes.error;
       }
       if (error) {
         console.warn(`[Supabase] Erro ao buscar ${tableName}:`, error.message);
@@ -1804,7 +1800,7 @@ class GrafsisStore {
         return;
       }
       if (data && Array.isArray(data)) {
-        // Se for tabela de pedidos, desempacota metadados caso tenham sido salvos em fallback JSON
+        // Desempacota metadados e empresa_id/empresa_cnpj por tabela
         if (tableName === 'pedidos') {
           data.forEach(item => {
             if (item.observacoes && typeof item.observacoes === 'string' && item.observacoes.trim().startsWith('{')) {
@@ -1826,6 +1822,7 @@ class GrafsisStore {
                 if (parsed.conferencia_arte) item.conferencia_arte = parsed.conferencia_arte;
                 if (parsed.obs_pagto) item.obs_pagto = parsed.obs_pagto;
                 if (parsed.repositorio_arquivos && Array.isArray(parsed.repositorio_arquivos)) item.repositorio_arquivos = parsed.repositorio_arquivos;
+                if (parsed.anexos_repo && Array.isArray(parsed.anexos_repo)) item.anexos_repo = parsed.anexos_repo;
                 if (parsed.aprovado_cliente) item.aprovado_cliente = parsed.aprovado_cliente;
                 if (parsed.obs !== undefined) item.observacoes = parsed.obs;
               } catch (e) {}
@@ -1836,7 +1833,6 @@ class GrafsisStore {
           });
         }
 
-        // Se for tabela de clientes, remove registros internos de sincronização e desempacota metadados JSON
         if (tableName === 'clientes') {
           data = data.filter(item => !this.isSystemMetaRecord(item));
           data.forEach(item => {
@@ -1848,6 +1844,46 @@ class GrafsisStore {
                 if (parsed.telefones_adicionais && Array.isArray(parsed.telefones_adicionais)) {
                   item.telefones_adicionais = parsed.telefones_adicionais;
                 }
+                if (parsed.obs !== undefined) item.observacoes = parsed.obs;
+              } catch (e) {}
+            }
+          });
+        }
+
+        if (tableName === 'produtos') {
+          data.forEach(item => {
+            if (typeof item.descricao === 'string' && item.descricao.startsWith('[EMP:')) {
+              const m = item.descricao.match(/^\[EMP:([^|\]]+)\|?([^\]]*)\]\s*(.*)$/s);
+              if (m) {
+                item.empresa_id = m[1].trim();
+                if (m[2]) item.empresa_cnpj = m[2].trim();
+                item.descricao = m[3] || '';
+              }
+            }
+          });
+        }
+
+        if (tableName === 'fornecedores') {
+          data.forEach(item => {
+            if (typeof item.categoria_produtos === 'string' && item.categoria_produtos.startsWith('[EMP:')) {
+              const m = item.categoria_produtos.match(/^\[EMP:([^|\]]+)\|?([^\]]*)\]\s*(.*)$/s);
+              if (m) {
+                item.empresa_id = m[1].trim();
+                if (m[2]) item.empresa_cnpj = m[2].trim();
+                item.categoria_produtos = m[3] || '';
+              }
+            }
+          });
+        }
+
+        if (tableName === 'financeiro_lancamentos') {
+          data.forEach(item => {
+            if (item.observacoes && typeof item.observacoes === 'string' && item.observacoes.trim().startsWith('{')) {
+              try {
+                const parsed = JSON.parse(item.observacoes);
+                if (parsed.empresa_id) item.empresa_id = parsed.empresa_id;
+                if (parsed.empresa_cnpj) item.empresa_cnpj = parsed.empresa_cnpj;
+                if (parsed.valor_pago !== undefined) item.valor_pago = parsed.valor_pago;
                 if (parsed.obs !== undefined) item.observacoes = parsed.obs;
               } catch (e) {}
             }
@@ -1953,9 +1989,10 @@ class GrafsisStore {
       if (error) {
         console.warn(`[Supabase] Erro ao enviar para ${tableName}:`, error.message);
 
-        // Fallback 1: PRODUTOS
+        // Fallback 1: PRODUTOS (embute [EMP:id|cnpj] na descricao para manter isolamento total na nuvem)
         if (tableName === 'produtos') {
-          console.warn('[Supabase Fallback] Sincronizando produto com colunas mínimas essenciais...');
+          const empTag = `[EMP:${clean.empresa_id || this.getActiveTenantContext().empresa_id}|${clean.empresa_cnpj || this.getActiveTenantContext().empresa_cnpj || ''}] `;
+          const rawDesc = String(clean.descricao || '').replace(/^\[EMP:[^\]]+\]\s*/, '');
           const baseProd = {
             id: clean.id,
             nome: clean.nome || 'Produto',
@@ -1966,19 +2003,20 @@ class GrafsisStore {
             estoque_atual: parseFloat(clean.estoque_atual) || 0,
             estoque_minimo: parseFloat(clean.estoque_minimo) || 0,
             unidade_medida: clean.unidade_medida || 'un',
-            descricao: clean.descricao || null
+            descricao: empTag + rawDesc
           };
           const fallbackPromise = this.supabaseClient.from('produtos').upsert(baseProd);
           const fallbackRes = await this.runWithTimeout(fallbackPromise, 12000);
           if (fallbackRes && fallbackRes.error) {
             console.error('[Supabase Fallback] Falha no fallback de produtos:', fallbackRes.error.message);
           } else {
-            console.log('[Supabase Fallback] Sucesso! Produto sincronizado com a nuvem (colunas essenciais).');
+            console.log('[Supabase Fallback] Sucesso! Produto sincronizado com a nuvem (isolado por CNPJ).');
           }
         }
-        // Fallback 2: FORNECEDORES
+        // Fallback 2: FORNECEDORES (embute [EMP:id|cnpj] em categoria_produtos)
         else if (tableName === 'fornecedores') {
-          console.warn('[Supabase Fallback] Sincronizando fornecedor com colunas essenciais...');
+          const empTag = `[EMP:${clean.empresa_id || this.getActiveTenantContext().empresa_id}|${clean.empresa_cnpj || this.getActiveTenantContext().empresa_cnpj || ''}] `;
+          const rawCat = String(clean.categoria_produtos || '').replace(/^\[EMP:[^\]]+\]\s*/, '');
           const baseFornec = {
             id: clean.id,
             nome_fantasia: clean.nome_fantasia || 'Fornecedor',
@@ -1989,19 +2027,18 @@ class GrafsisStore {
             telefone: clean.telefone || null,
             celular_whatsapp: clean.celular_whatsapp || null,
             email: clean.email || null,
-            categoria_produtos: clean.categoria_produtos || null
+            categoria_produtos: empTag + rawCat
           };
           const fallbackPromise = this.supabaseClient.from('fornecedores').upsert(baseFornec);
           const fallbackRes = await this.runWithTimeout(fallbackPromise, 12000);
           if (fallbackRes && fallbackRes.error) {
             console.error('[Supabase Fallback] Falha no fallback de fornecedores:', fallbackRes.error.message);
           } else {
-            console.log('[Supabase Fallback] Sucesso! Fornecedor sincronizado com a nuvem.');
+            console.log('[Supabase Fallback] Sucesso! Fornecedor sincronizado com a nuvem (isolado por CNPJ).');
           }
         }
-        // Fallback 3: PEDIDOS (Garante que nunca falhe no celular ou PC mesmo em schema antigo)
+        // Fallback 3: PEDIDOS (Garante gravação 100% compatível com schema atual + isolamento por CNPJ)
         else if (tableName === 'pedidos') {
-          console.warn('[Supabase Fallback] Sincronizando pedido com proteção de colunas e metadados JSON...');
           const metaPayload = {
             numero: clean.numero || null,
             empresa_id: clean.empresa_id || this.getActiveTenantContext().empresa_id,
@@ -2018,6 +2055,7 @@ class GrafsisStore {
             conferencia_arte: clean.conferencia_arte || null,
             obs_pagto: clean.obs_pagto || null,
             repositorio_arquivos: clean.repositorio_arquivos || [],
+            anexos_repo: clean.anexos_repo || [],
             aprovado_cliente: clean.aprovado_cliente || null,
             itens: clean.itens || [],
             historico: clean.historico || [],
@@ -2044,19 +2082,17 @@ class GrafsisStore {
           if (fallbackRes && fallbackRes.error) {
             console.error('[Supabase Fallback] Falha no fallback de pedidos:', fallbackRes.error.message);
           } else {
-            console.log('[Supabase Fallback] Sucesso! Pedido gravado e sincronizado com a nuvem Supabase!');
+            console.log('[Supabase Fallback] Sucesso! Pedido gravado e sincronizado na nuvem Supabase!');
           }
         }
-        // Fallback 4: CLIENTES
-        else if (tableName === 'clientes' && (error.message.includes('column') || error.message.includes('schema cache'))) {
-          console.warn('[Supabase Fallback] Tentando sincronizar cliente com colunas fundamentais e telefones adicionais em JSON...');
-          let obsPayload = clean.observacoes || null;
-          if (Array.isArray(clean.telefones_adicionais) && clean.telefones_adicionais.length > 0) {
-            obsPayload = JSON.stringify({
-              telefones_adicionais: clean.telefones_adicionais,
-              obs: clean.observacoes || ''
-            });
-          }
+        // Fallback 4: CLIENTES (sempre preserva empresa_id e empresa_cnpj em observacoes JSON)
+        else if (tableName === 'clientes') {
+          const obsPayload = JSON.stringify({
+            empresa_id: clean.empresa_id || this.getActiveTenantContext().empresa_id,
+            empresa_cnpj: clean.empresa_cnpj || this.getActiveTenantContext().empresa_cnpj || null,
+            telefones_adicionais: Array.isArray(clean.telefones_adicionais) ? clean.telefones_adicionais : [],
+            obs: clean.observacoes || ''
+          });
           const baseClient = {
             id: clean.id,
             nome: clean.nome,
@@ -2079,12 +2115,17 @@ class GrafsisStore {
           if (fallbackRes && fallbackRes.error) {
             console.error('[Supabase Fallback] Falha no fallback de clientes:', fallbackRes.error.message);
           } else {
-            console.log('[Supabase Fallback] Sucesso! Cliente sincronizado com a nuvem (colunas básicas).');
+            console.log('[Supabase Fallback] Sucesso! Cliente sincronizado na nuvem (isolado por CNPJ).');
           }
         }
-        // Fallback 5: FINANCEIRO
+        // Fallback 5: FINANCEIRO (preserva empresa_id, empresa_cnpj e valor_pago em observacoes JSON)
         else if (tableName === 'financeiro_lancamentos') {
-          console.warn('[Supabase Fallback] Sincronizando lançamento financeiro sem FKs restritas...');
+          const finObs = JSON.stringify({
+            empresa_id: clean.empresa_id || this.getActiveTenantContext().empresa_id,
+            empresa_cnpj: clean.empresa_cnpj || this.getActiveTenantContext().empresa_cnpj || null,
+            valor_pago: clean.valor_pago || 0,
+            obs: clean.observacoes || ''
+          });
           const baseFin = {
             id: clean.id,
             tipo: clean.tipo || 'receber',
@@ -2095,14 +2136,14 @@ class GrafsisStore {
             data_pagamento: clean.data_pagamento || null,
             status: clean.status || 'pendente',
             forma_pagamento: clean.forma_pagamento || null,
-            observacoes: clean.observacoes || null
+            observacoes: finObs
           };
           const fallbackPromise = this.supabaseClient.from('financeiro_lancamentos').upsert(baseFin);
           const fallbackRes = await this.runWithTimeout(fallbackPromise, 12000);
           if (fallbackRes && fallbackRes.error) {
             console.error('[Supabase Fallback] Falha no fallback financeiro:', fallbackRes.error.message);
           } else {
-            console.log('[Supabase Fallback] Sucesso! Lançamento financeiro sincronizado na nuvem.');
+            console.log('[Supabase Fallback] Sucesso! Lançamento financeiro sincronizado na nuvem (isolado por CNPJ).');
           }
         }
       } else {
